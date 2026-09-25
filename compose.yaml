@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: keep_invest
+      POSTGRES_USER: keep_invest
+      POSTGRES_PASSWORD: keep_invest_pass
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+    postgres_data:
