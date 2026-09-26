@@ -3,7 +3,11 @@ from sqlalchemy import text
 
 from app.db import engine
 
+from .portfolio_api import router as portfolio_router
+
 app = FastAPI(title='Keep Invest')
+
+app.include_router(portfolio_router)
 
 
 @app.get('/api/health')
