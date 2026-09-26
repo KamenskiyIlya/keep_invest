@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import get_db_session
-from .models import Portfolio
-from .schemas import PortfolioCreate, PortfolioRead
+from ..db import get_db_session
+from ..models import Portfolio
+from ..schemas import PortfolioCreate, PortfolioRead
 
 router = APIRouter(
     prefix='/api',
