@@ -1,0 +1,26 @@
+from sqlalchemy import CheckConstraint, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from ..db import Base
+
+
+class Asset(Base):
+    __tablename__ = 'assets'
+    __table_args__ = (
+        CheckConstraint(
+            'length(trim(ticker)) > 0', name='ck_assets_tiker_not_blank'
+        ),
+        CheckConstraint(
+            'length(trim(name)) > 0',
+            name='ck_assets_name_not_blank',
+        ),
+        CheckConstraint(
+            "kind IN ('stock', 'fund', 'bond')",
+            name='ck_assets_kind',
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10))

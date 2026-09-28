@@ -26,7 +26,7 @@ def test_empty_portfolio_has_zero_balance():
 def test_precision_calculations():
     operations = [
         make_operation('deposit', '0.30'),
-        make_operation('deposti', '0.30'),
+        make_operation('deposit', '0.30'),
         make_operation('withdrawal', '0.60'),
     ]
 
