@@ -21,7 +21,7 @@ def calculate_portfolio_state(
 
     ordered_operations = sorted(
         operations,
-        key=lambda operation: (operations.occurred_at, operations.order_key),
+        key=lambda operation: (operation.occurred_at, operation.order_key),
     )
 
     for operation in ordered_operations:
