@@ -2,16 +2,19 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
+from ..operations.ordering import operation_order_seq
 
 
 class CashOperation(Base):
@@ -29,9 +32,18 @@ class CashOperation(Base):
             'commission >= 0',
             name='ck_cash_operations_commission_positive',
         ),
+        UniqueConstraint(
+            'order_key',
+            name='uq_cash_operations_order_key',
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    order_key: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=operation_order_seq.next_value(),
+        nullable=False,
+    )
     portfolio_id: Mapped[int] = mapped_column(
         ForeignKey('portfolios.id'), index=True
     )

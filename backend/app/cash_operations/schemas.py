@@ -21,6 +21,7 @@ class CashOperationRead(CashOperationCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    order_key: int
     portfolio_id: int
 
 

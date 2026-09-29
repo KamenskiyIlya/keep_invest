@@ -29,7 +29,7 @@ def get_cash_operations(
     query = (
         select(CashOperation)
         .where(CashOperation.portfolio_id == portfolio_id)
-        .order_by(CashOperation.occurred_at, CashOperation.id)
+        .order_by(CashOperation.occurred_at, CashOperation.order_key)
     )
     return list(session.scalars(query).all())
 
@@ -45,7 +45,7 @@ def get_cash_balance(
     query = (
         select(CashOperation)
         .where(CashOperation.portfolio_id == portfolio_id)
-        .order_by(CashOperation.occurred_at, CashOperation.id)
+        .order_by(CashOperation.occurred_at, CashOperation.order_key)
     )
 
     balance = calculate_cash_balance(session.scalars(query))
@@ -78,7 +78,7 @@ def create_cash_operation(
     query = (
         select(CashOperation)
         .where(CashOperation.portfolio_id == portfolio_id)
-        .order_by(CashOperation.occurred_at, CashOperation.id)
+        .order_by(CashOperation.occurred_at, CashOperation.order_key)
     )
 
     try:
