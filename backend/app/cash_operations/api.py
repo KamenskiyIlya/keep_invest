@@ -5,10 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db_session
+from ..operations.service import (
+    calculate_portfolio_state,
+    load_portfolio_operations,
+)
 from ..portfolios.models import Portfolio
 from .models import CashOperation
 from .schemas import CashBalanceRead, CashOperationCreate, CashOperationRead
-from .service import calculate_cash_balance
 
 router = APIRouter(
     prefix='/api/portfolios/{portfolio_id}',
@@ -42,14 +45,9 @@ def get_cash_balance(
     if not session.get(Portfolio, portfolio_id):
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
-    query = (
-        select(CashOperation)
-        .where(CashOperation.portfolio_id == portfolio_id)
-        .order_by(CashOperation.occurred_at, CashOperation.order_key)
-    )
-
-    balance = calculate_cash_balance(session.scalars(query))
-    return CashBalanceRead(balance=balance)
+    operations = load_portfolio_operations(session, portfolio_id)
+    state = calculate_portfolio_state(operations)
+    return CashBalanceRead(balance=state.cash)
 
 
 @router.post(
@@ -75,14 +73,9 @@ def create_cash_operation(
     session.add(operation)
     session.flush()
 
-    query = (
-        select(CashOperation)
-        .where(CashOperation.portfolio_id == portfolio_id)
-        .order_by(CashOperation.occurred_at, CashOperation.order_key)
-    )
-
     try:
-        calculate_cash_balance(session.scalars(query))
+        operations = load_portfolio_operations(session, portfolio_id)
+        calculate_portfolio_state(operations)
     except ValueError as error:
         session.rollback()
         raise HTTPException(status_code=409, detail=str(error)) from error

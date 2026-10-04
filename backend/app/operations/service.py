@@ -2,6 +2,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from ..cash_operations.models import CashOperation
 from ..trades.models import Trade
 
@@ -67,3 +70,23 @@ def calculate_portfolio_state(
             )
 
     return state
+
+
+def load_portfolio_operations(
+    session: Session,
+    portfolio_id: int,
+) -> list[CashOperation | Trade]:
+    cash_operations = list(
+        session.scalars(
+            select(CashOperation).where(
+                CashOperation.portfolio_id == portfolio_id
+            )
+        )
+    )
+    trades = list(
+        session.scalars(
+            select(Trade).where(Trade.portfolio_id == portfolio_id)
+        )
+    )
+
+    return cash_operations + trades
