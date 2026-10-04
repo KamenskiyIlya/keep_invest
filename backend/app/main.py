@@ -6,12 +6,14 @@ from app.db import engine
 from .assets.api import router as assets_router
 from .cash_operations.api import router as cash_router
 from .portfolios.api import router as portfolio_router
+from .trades.api import router as trades_router
 
 app = FastAPI(title='Keep Invest')
 
 app.include_router(portfolio_router)
 app.include_router(cash_router)
 app.include_router(assets_router)
+app.include_router(trades_router)
 
 
 @app.get('/api/health')
