@@ -86,3 +86,37 @@ def create_trade(
     session.refresh(trade)
 
     return trade
+
+
+@router.delete('/trades/{trade_id}', status_code=204)
+def delete_trade(
+    portfolio_id: int,
+    trade_id: int,
+    session: session_depends,
+) -> None:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if not portfolio:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    trade = session.scalar(
+        select(Trade).where(
+            Trade.id == trade_id,
+            Trade.portfolio_id == portfolio_id,
+        )
+    )
+    if not trade:
+        raise HTTPException(status_code=404, detail='Сделка не найдена')
+
+    session.delete(trade)
+    session.flush()
+
+    try:
+        operations = load_portfolio_operations(session, portfolio_id)
+        calculate_portfolio_state(operations)
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    session.commit()
