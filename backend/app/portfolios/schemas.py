@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -12,3 +14,13 @@ class PortfolioRead(BaseModel):
 
     id: int
     name: str
+
+
+class PositionRead(BaseModel):
+    asset_id: int
+    quantity: int
+
+
+class PortfolioStateRead(BaseModel):
+    cash: Decimal
+    positions: list[PositionRead]

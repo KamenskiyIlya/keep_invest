@@ -1,12 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db_session
+from ..operations.service import (
+    calculate_portfolio_state,
+    load_portfolio_operations,
+)
 from .models import Portfolio
-from .schemas import PortfolioCreate, PortfolioRead
+from .schemas import (
+    PortfolioCreate,
+    PortfolioRead,
+    PortfolioStateRead,
+    PositionRead,
+)
 
 router = APIRouter(
     prefix='/api',
@@ -32,3 +41,25 @@ def create_portfolio(
     session.commit()
     session.refresh(portfolio)
     return portfolio
+
+
+@router.get(
+    '/portfolios/{portfolio_id}/state',
+    response_model=PortfolioStateRead,
+)
+def get_portfolio_state(
+    portfolio_id: int,
+    session: session_depends,
+) -> PortfolioStateRead:
+    if not session.get(Portfolio, portfolio_id):
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    operations = load_portfolio_operations(session, portfolio_id)
+    state = calculate_portfolio_state(operations)
+
+    positions = [
+        PositionRead(asset_id=asset_id, quantity=quantity)
+        for asset_id, quantity in sorted(state.positions.items())
+    ]
+
+    return PortfolioStateRead(cash=state.cash, positions=positions)
