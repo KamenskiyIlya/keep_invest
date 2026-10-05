@@ -1,20 +1,17 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
-class AssetCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    ticker: str = Field(min_length=1, max_length=32)
-    name: str = Field(min_length=1, max_length=200)
-    kind: Literal['stock', 'fund', 'bond']
-
-
-class AssetRead(AssetCreate):
+class AssetRead(BaseModel):
     model_config = ConfigDict(
-        str_strip_whitespace=True,
         from_attributes=True,
     )
 
     id: int
+    ticker: str
+    name: str
+    kind: Literal['stock', 'fund', 'bond']
+    instrument_uid: str
+    currency: str
+    lot: int

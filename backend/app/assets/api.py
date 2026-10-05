@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db_session
 from .models import Asset
-from .schemas import AssetCreate, AssetRead
+from .schemas import AssetRead
 
 router = APIRouter(
     prefix='/api/assets',
@@ -22,17 +22,3 @@ session_depends = Annotated[Session, Depends(get_db_session)]
 def get_assets(session: session_depends) -> list[Asset]:
     query = select(Asset).order_by(Asset.id)
     return list(session.scalars(query).all())
-
-
-@router.post('', response_model=AssetRead, status_code=201)
-def create_asset(body: AssetCreate, session: session_depends) -> Asset:
-    asset = Asset(
-        ticker=body.ticker,
-        name=body.name,
-        kind=body.kind,
-    )
-
-    session.add(asset)
-    session.commit()
-    session.refresh(asset)
-    return asset
