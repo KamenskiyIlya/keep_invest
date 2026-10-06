@@ -15,3 +15,14 @@ class AssetRead(BaseModel):
     instrument_uid: str
     currency: str
     lot: int
+
+
+class InstrumentSearchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    uid: str
+    ticker: str
+    name: str
+    kind: Literal["stock", "fund"]
+    class_code: str
+    lot: int
