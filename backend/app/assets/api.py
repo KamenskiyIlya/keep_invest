@@ -1,13 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from grpc import StatusCode
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from t_tech.invest.exceptions import RequestError
 
 from ..db import get_db_session
 from .models import Asset
-from .schemas import AssetRead, InstrumentSearchRead
-from .tinvest import InstrumentCandidate, search_instruments
+from .schemas import AssetCreate, AssetRead, InstrumentSearchRead
+from .tinvest import (
+    InstrumentCandidate,
+    get_instrument_details,
+    search_instruments,
+)
 
 router = APIRouter(
     prefix='/api/assets',
@@ -30,3 +37,57 @@ def search_assets(
 def get_assets(session: session_depends) -> list[Asset]:
     query = select(Asset).order_by(Asset.id)
     return list(session.scalars(query).all())
+
+
+@router.post('', response_model=AssetRead, status_code=201)
+def get_or_create_asset(
+    data: AssetCreate,
+    response: Response,
+    session: session_depends,
+) -> Asset:
+    uid = str(data.uid)
+
+    existing = session.scalar(select(Asset).where(Asset.instrument_uid == uid))
+    if existing:
+        response.status_code = 200
+        return existing
+
+    try:
+        details = get_instrument_details(uid)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except RequestError as error:
+        if error.code == StatusCode.NOT_FOUND:
+            raise HTTPException(
+                status_code=404,
+                detail='Инструмент не найден',
+            ) from error
+        raise HTTPException(
+            status_code=502,
+            detail='Не удалось получить данные от T-Invest',
+        ) from error
+
+    asset = Asset(
+        instrument_uid=details.uid,
+        ticker=details.ticker,
+        name=details.name,
+        kind=details.kind,
+        currency=details.currency,
+        lot=details.lot,
+    )
+    session.add(asset)
+
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = session.scalar(
+            select(Asset).where(Asset.instrument_uid == uid)
+        )
+        if not existing:
+            raise
+        response.status_code = 200
+        return existing
+
+    session.refresh(asset)
+    return asset

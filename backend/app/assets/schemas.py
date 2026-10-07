@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -26,3 +27,7 @@ class InstrumentSearchRead(BaseModel):
     kind: Literal["stock", "fund"]
     class_code: str
     lot: int
+
+
+class AssetCreate(BaseModel):
+    uid: UUID
