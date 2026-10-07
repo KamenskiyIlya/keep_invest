@@ -28,8 +28,8 @@ def make_cash_operation(
 
 def make_trade(
     kind: str,
-    quantity: int,
-    price: str,
+    lot_quantity: int,
+    price_per_lot: str,
     *,
     day: int,
     order_key: int,
@@ -39,8 +39,8 @@ def make_trade(
     return Trade(
         kind=kind,
         asset_id=asset_id,
-        quantity=quantity,
-        price=Decimal(price),
+        lot_quantity=lot_quantity,
+        price_per_lot=Decimal(price_per_lot),
         commission=Decimal(commission),
         occurred_at=START + timedelta(days=day),
         order_key=order_key,

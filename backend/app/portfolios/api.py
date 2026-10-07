@@ -58,8 +58,8 @@ def get_portfolio_state(
     state = calculate_portfolio_state(operations)
 
     positions = [
-        PositionRead(asset_id=asset_id, quantity=quantity)
-        for asset_id, quantity in sorted(state.positions.items())
+        PositionRead(asset_id=asset_id, lot_quantity=lot_quantity)
+        for asset_id, lot_quantity in sorted(state.positions.items())
     ]
 
     return PortfolioStateRead(cash=state.cash, positions=positions)

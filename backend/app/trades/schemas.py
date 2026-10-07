@@ -7,8 +7,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 class TradeCreate(BaseModel):
     asset_id: int
     kind: Literal['buy', 'sell']
-    quantity: int = Field(gt=0)
-    price: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    lot_quantity: int = Field(gt=0)
+    price_per_lot: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
     commission: Decimal = Field(
         default=Decimal(0),
         ge=0,

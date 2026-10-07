@@ -22,16 +22,16 @@ class Trade(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('buy', 'sell')", name='ck_trades_kind'),
         CheckConstraint(
-            'price > 0',
-            name='ck_trades_price_positive',
+            'price_per_lot > 0',
+            name='ck_trades_price_per_lot_positive',
         ),
         CheckConstraint(
             'commission >= 0',
             name='ck_trades_commission_positive',
         ),
         CheckConstraint(
-            'quantity > 0',
-            name='ck_trades_quantity_positive',
+            'lot_quantity > 0',
+            name='ck_trades_lot_quantity_positive',
         ),
         UniqueConstraint(
             'order_key',
@@ -54,8 +54,8 @@ class Trade(Base):
         index=True,
     )
     kind: Mapped[str] = mapped_column(String(4))
-    quantity: Mapped[int] = mapped_column()
-    price: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    lot_quantity: Mapped[int] = mapped_column()
+    price_per_lot: Mapped[Decimal] = mapped_column(Numeric(20, 8))
     commission: Mapped[Decimal] = mapped_column(
         Numeric(20, 2),
         server_default='0',

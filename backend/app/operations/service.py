@@ -38,24 +38,24 @@ def calculate_portfolio_state(
 
         elif isinstance(operation, Trade):
             amount_without_commission = (
-                operation.quantity * operation.price
+                operation.lot_quantity * operation.price_per_lot
             ).quantize(ROUND_STEP, rounding=ROUND_HALF_UP)
-            current_quantity = state.positions.get(operation.asset_id, 0)
+            current_lot_quantity = state.positions.get(operation.asset_id, 0)
 
             if operation.kind == 'buy':
                 state.cash -= amount_without_commission + operation.commission
                 state.positions[operation.asset_id] = (
-                    current_quantity + operation.quantity
+                    current_lot_quantity + operation.lot_quantity
                 )
             elif operation.kind == 'sell':
-                if current_quantity < operation.quantity:
-                    raise ValueError('Недостаточно бумаг для продажи')
+                if current_lot_quantity < operation.lot_quantity:
+                    raise ValueError('Недостаточно лотов для продажи')
 
                 state.cash += amount_without_commission - operation.commission
-                remain_quantity = current_quantity - operation.quantity
+                remaining_lots = current_lot_quantity - operation.lot_quantity
 
-                if remain_quantity:
-                    state.positions[operation.asset_id] = remain_quantity
+                if remaining_lots:
+                    state.positions[operation.asset_id] = remaining_lots
                 else:
                     del state.positions[operation.asset_id]
             else:

@@ -18,7 +18,7 @@ class PortfolioRead(BaseModel):
 
 class PositionRead(BaseModel):
     asset_id: int
-    quantity: int
+    lot_quantity: int
 
 
 class PortfolioStateRead(BaseModel):
