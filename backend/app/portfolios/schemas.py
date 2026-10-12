@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class PortfolioCreate(BaseModel):
@@ -24,3 +24,21 @@ class PositionRead(BaseModel):
 class PortfolioStateRead(BaseModel):
     cash: Decimal
     positions: list[PositionRead]
+
+
+class PositionValuationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    asset_id: int
+    lot_quantity: int
+    price_per_instrument: Decimal | None
+    quoted_at: AwareDatetime | None
+    market_value: Decimal | None
+
+
+class PortfolioValuationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    cash: Decimal
+    positions: list[PositionValuationRead]
+    total_value: Decimal | None
