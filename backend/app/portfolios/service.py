@@ -15,6 +15,9 @@ class PositionValuation:
     price_per_instrument: Decimal | None
     quoted_at: datetime | None
     market_value: Decimal | None
+    average_entry_price: Decimal
+    unrealized_result: Decimal | None
+    unrealized_result_percent: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,7 @@ class PortfolioValuation:
     positions: list[PositionValuation]
     total_value: Decimal | None
     invested_amount: Decimal
+    prices_unavailable: bool
 
 
 def calculate_portfolio_valuation(
@@ -30,6 +34,7 @@ def calculate_portfolio_valuation(
     assets: list[Asset],
     prices: Mapping[str, CurrentPrice],
     invested_amount: Decimal,
+    prices_unavailable: bool = False,
 ) -> PortfolioValuation:
     assets_by_id = {asset.id: asset for asset in assets}
     positions: list[PositionValuation] = []
@@ -38,6 +43,10 @@ def calculate_portfolio_valuation(
 
     for asset_id, lot_quantity in sorted(state.positions.items()):
         asset = assets_by_id[asset_id]
+        position_cost = state.position_costs[asset_id]
+        average_entry_price = (
+            position_cost / Decimal(lot_quantity * asset.lot)
+        ).quantize(Decimal('0.00000001'), rounding=ROUND_HALF_UP)
         current_price = prices.get(asset.instrument_uid)
 
         if not current_price:
@@ -49,6 +58,9 @@ def calculate_portfolio_valuation(
                     price_per_instrument=None,
                     quoted_at=None,
                     market_value=None,
+                    average_entry_price=average_entry_price,
+                    unrealized_result=None,
+                    unrealized_result_percent=None,
                 )
             )
             continue
@@ -56,6 +68,15 @@ def calculate_portfolio_valuation(
         market_value = (
             Decimal(lot_quantity) * asset.lot * current_price.price
         ).quantize(ROUND_STEP, rounding=ROUND_HALF_UP)
+        unrealized_result = (market_value - position_cost).quantize(
+            ROUND_STEP, rounding=ROUND_HALF_UP
+        )
+        unrealized_result_percent = (
+            ((market_value - position_cost) * 100 / position_cost).quantize(
+                ROUND_STEP, rounding=ROUND_HALF_UP
+            )
+            if position_cost > 0 else None
+        )
 
         total_value += market_value
         positions.append(
@@ -65,6 +86,9 @@ def calculate_portfolio_valuation(
                 price_per_instrument=current_price.price,
                 quoted_at=current_price.quoted_at,
                 market_value=market_value,
+                average_entry_price=average_entry_price,
+                unrealized_result=unrealized_result,
+                unrealized_result_percent=unrealized_result_percent,
             )
         )
 
@@ -73,4 +97,5 @@ def calculate_portfolio_valuation(
         positions=positions,
         total_value=None if has_missing_price else total_value,
         invested_amount=invested_amount,
+        prices_unavailable=prices_unavailable,
     )

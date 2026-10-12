@@ -34,6 +34,9 @@ class PositionValuationRead(BaseModel):
     price_per_instrument: Decimal | None
     quoted_at: AwareDatetime | None
     market_value: Decimal | None
+    average_entry_price: Decimal
+    unrealized_result: Decimal | None
+    unrealized_result_percent: Decimal | None
 
 
 class PortfolioValuationRead(BaseModel):
@@ -43,3 +46,4 @@ class PortfolioValuationRead(BaseModel):
     positions: list[PositionValuationRead]
     total_value: Decimal | None
     invested_amount: Decimal
+    prices_unavailable: bool

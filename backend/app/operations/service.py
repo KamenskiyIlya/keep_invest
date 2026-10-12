@@ -15,12 +15,13 @@ ROUND_STEP = Decimal('0.01')
 class PortfolioState:
     cash: Decimal
     positions: dict[int, int]
+    position_costs: dict[int, Decimal]
 
 
 def calculate_portfolio_state(
     operations: Iterable[CashOperation | Trade],
 ) -> PortfolioState:
-    state = PortfolioState(cash=Decimal(0), positions={})
+    state = PortfolioState(cash=Decimal(0), positions={}, position_costs={})
 
     ordered_operations = sorted(
         operations,
@@ -47,6 +48,11 @@ def calculate_portfolio_state(
                 state.positions[operation.asset_id] = (
                     current_lot_quantity + operation.lot_quantity
                 )
+                state.position_costs[operation.asset_id] = (
+                    state.position_costs.get(operation.asset_id, Decimal(0))
+                    + amount_without_commission
+                    + operation.commission
+                )
             elif operation.kind == 'sell':
                 if current_lot_quantity < operation.lot_quantity:
                     raise ValueError('Недостаточно лотов для продажи')
@@ -56,8 +62,12 @@ def calculate_portfolio_state(
 
                 if remaining_lots:
                     state.positions[operation.asset_id] = remaining_lots
+                    state.position_costs[operation.asset_id] *= (
+                        Decimal(remaining_lots) / Decimal(current_lot_quantity)
+                    )
                 else:
                     del state.positions[operation.asset_id]
+                    del state.position_costs[operation.asset_id]
             else:
                 raise ValueError('Не известный тип сделки')
 

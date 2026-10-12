@@ -92,15 +92,15 @@ def get_portfolio_valuation(
 
     try:
         prices = get_last_prices([asset.instrument_uid for asset in assets])
-    except RequestError as error:
-        raise HTTPException(
-            status_code=502,
-            detail='Не удалось получить котировки от T-Invest',
-        ) from error
+        prices_unavailable = False
+    except RequestError:
+        prices = {}
+        prices_unavailable = True
 
     return calculate_portfolio_valuation(
         state,
         assets,
         prices,
         invested_amount=calculate_invested_amount(operations),
+        prices_unavailable=prices_unavailable,
     )
