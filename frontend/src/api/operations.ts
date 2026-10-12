@@ -1,0 +1,124 @@
+export type Asset = {
+  id: number
+  ticker: string
+  name: string
+  kind: 'stock' | 'fund' | 'bond'
+  instrument_uid: string
+  currency: string
+  lot: number
+}
+
+export type InstrumentCandidate = {
+  uid: string
+  ticker: string
+  name: string
+  kind: 'stock' | 'fund'
+  class_code: string
+  lot: number
+}
+
+export type Trade = {
+  id: number
+  order_key: number
+  portfolio_id: number
+  asset_id: number
+  kind: 'buy' | 'sell'
+  lot_quantity: number
+  price_per_lot: string
+  commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+export type CashOperation = {
+  id: number
+  order_key: number
+  portfolio_id: number
+  kind: 'deposit' | 'withdrawal'
+  amount: string
+  commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+type TradeInput = {
+  asset_id: number
+  kind: 'buy' | 'sell'
+  lot_quantity: number
+  price_per_lot: string
+  commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+type CashOperationInput = {
+  kind: 'deposit' | 'withdrawal'
+  amount: string
+  commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null
+    const detail = body?.detail
+    throw new Error(typeof detail === 'string' ? detail : `Ошибка запроса: ${response.status}`)
+  }
+  return await response.json() as T
+}
+
+export async function loadAssets(signal?: AbortSignal): Promise<Asset[]> {
+  return readJson<Asset[]>(await fetch('/api/assets', { signal }))
+}
+
+export async function loadTrades(portfolioId: number, signal?: AbortSignal): Promise<Trade[]> {
+  return readJson<Trade[]>(
+    await fetch(`/api/portfolios/${portfolioId}/trades`, { signal }),
+  )
+}
+
+export async function loadCashOperations(
+  portfolioId: number,
+  signal?: AbortSignal,
+): Promise<CashOperation[]> {
+  return readJson<CashOperation[]>(
+    await fetch(`/api/portfolios/${portfolioId}/cash-operations`, { signal }),
+  )
+}
+
+export async function searchInstruments(
+  query: string,
+  signal?: AbortSignal,
+): Promise<InstrumentCandidate[]> {
+  return readJson<InstrumentCandidate[]>(
+    await fetch(`/api/assets/search?q=${encodeURIComponent(query)}`, { signal }),
+  )
+}
+
+export async function getOrCreateAsset(uid: string): Promise<Asset> {
+  return readJson<Asset>(await fetch('/api/assets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid }),
+  }))
+}
+
+export async function createTrade(portfolioId: number, input: TradeInput): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/trades`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
+export async function createCashOperation(
+  portfolioId: number,
+  input: CashOperationInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/cash-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}

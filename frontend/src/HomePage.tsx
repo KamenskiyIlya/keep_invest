@@ -4,59 +4,19 @@ import {
   loadPortfolioOverviews,
   type PortfolioOverview,
 } from './api/portfolios'
+import {
+  formatMoney,
+  formatProfit,
+  formatProfitPercent,
+  integerFormatter,
+  sumMoney,
+  toKopecks,
+} from './money'
 
 type DashboardState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; portfolios: PortfolioOverview[] }
-
-const integerFormatter = new Intl.NumberFormat('ru-RU', {
-  maximumFractionDigits: 0,
-})
-
-function toKopecks(value: string | null): bigint | null {
-  if (value === null) return null
-  const parts = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value)
-  if (!parts) return null
-
-  const sign = parts[1] === '-' ? -1n : 1n
-  return sign * (BigInt(parts[2]) * 100n + BigInt((parts[3] ?? '').padEnd(2, '0')))
-}
-
-function sumMoney(values: (string | null)[]): bigint | null {
-  let total = 0n
-  for (const value of values) {
-    const amount = toKopecks(value)
-    if (amount === null) return null
-    total += amount
-  }
-  return total
-}
-
-function formatMoney(value: bigint | null): string {
-  if (value === null) return '—'
-  const absolute = value < 0n ? -value : value
-  const sign = value < 0n ? '−' : ''
-  const rubles = integerFormatter.format(absolute / 100n)
-  const kopecks = (absolute % 100n).toString().padStart(2, '0')
-  return `${sign}${rubles},${kopecks} ₽`
-}
-
-function formatProfit(value: bigint | null): string {
-  if (value === null) return '—'
-  return `${value > 0n ? '+' : ''}${formatMoney(value)}`
-}
-
-function formatProfitPercent(profit: bigint | null, contributions: bigint | null): string {
-  if (profit === null || contributions === null || contributions <= 0n) {
-    return '—'
-  }
-
-  const absolute = profit < 0n ? -profit : profit
-  const hundredths = (absolute * 10000n + contributions / 2n) / contributions
-  const sign = profit > 0n ? '+' : profit < 0n ? '−' : ''
-  return `${sign}${integerFormatter.format(hundredths / 100n)},${(hundredths % 100n).toString().padStart(2, '0')}%`
-}
 
 function priceStatusLabel(status: PortfolioOverview['priceStatus']): string | null {
   if (status === 'missing') return 'Не все котировки доступны'
@@ -64,7 +24,11 @@ function priceStatusLabel(status: PortfolioOverview['priceStatus']): string | nu
   return null
 }
 
-export default function HomePage() {
+type Props = {
+  onSelectPortfolio: (id: number) => void
+}
+
+export default function HomePage({ onSelectPortfolio }: Props) {
   const [dashboard, setDashboard] = useState<DashboardState>({ status: 'loading' })
   const [formOpen, setFormOpen] = useState(false)
   const [name, setName] = useState('')
@@ -157,14 +121,6 @@ export default function HomePage() {
           <h2>Портфели</h2>
           <div className="panel-actions">
             <button
-              className="secondary-button"
-              type="button"
-              onClick={() => void refresh()}
-              disabled={dashboard.status === 'loading'}
-            >
-              Обновить
-            </button>
-            <button
               className="primary-button"
               type="button"
               onClick={() => {
@@ -213,7 +169,16 @@ export default function HomePage() {
             {portfolios.map((item) => {
               const statusLabel = priceStatusLabel(item.priceStatus)
               return (
-                <article className="portfolio-row" key={item.portfolio.id}>
+                <a
+                  className="portfolio-row portfolio-row-link"
+                  key={item.portfolio.id}
+                  href={`?portfolio=${item.portfolio.id}`}
+                  onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    onSelectPortfolio(item.portfolio.id)
+                  }}
+                >
                   <div className="portfolio-identity">
                     <span className="portfolio-monogram" aria-hidden="true">
                       {item.portfolio.name.slice(0, 1).toUpperCase()}
@@ -241,7 +206,7 @@ export default function HomePage() {
                       </strong>
                     </div>
                   </div>
-                </article>
+                </a>
               )
             })}
           </div>

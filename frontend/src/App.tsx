@@ -1,42 +1,62 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import HomePage from './HomePage'
+import PortfoliosPage from './PortfoliosPage'
 import './App.css'
 
 const sections = [
   { id: 'home', label: 'Главная' },
   { id: 'portfolios', label: 'Портфели' },
-  { id: 'reference', label: 'Справочник' },
-] as const
-
-const portfolioTabs = [
-  { id: 'summary', label: 'Сводка' },
-  { id: 'assets', label: 'Активы' },
-  { id: 'trades', label: 'Сделки' },
-  { id: 'cash', label: 'Деньги' },
 ] as const
 
 type Section = (typeof sections)[number]['id']
-type PortfolioTab = (typeof portfolioTabs)[number]['id']
 
-function Placeholder({ children }: { children: string }) {
-  return (
-    <div className="empty-state">
-      <p>{children}</p>
-    </div>
-  )
+function readLocation(): { section: Section; portfolioId: number | null } {
+  const params = new URLSearchParams(window.location.search)
+  const rawId = params.get('portfolio')
+  const parsedId = rawId === null ? NaN : Number(rawId)
+  const portfolioId = Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null
+  const view = params.get('view')
+  const section = rawId !== null || view === 'portfolios' ? 'portfolios' : 'home'
+  return { section, portfolioId }
 }
 
 function App() {
-  const [section, setSection] = useState<Section>('home')
-  const [portfolioTab, setPortfolioTab] = useState<PortfolioTab>('summary')
+  const [{ section, portfolioId }, setLocation] = useState(readLocation)
   const currentSection = sections.find((item) => item.id === section)!
+
+  useEffect(() => {
+    const handlePopState = () => setLocation(readLocation())
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  function navigate(nextSection: Section) {
+    if (section === nextSection) return
+    const url = new URL(window.location.href)
+    url.search = ''
+    if (nextSection === 'portfolios') {
+      if (portfolioId !== null) url.searchParams.set('portfolio', String(portfolioId))
+      else url.searchParams.set('view', 'portfolios')
+    }
+    window.history.pushState(null, '', url)
+    setLocation({ section: nextSection, portfolioId })
+  }
+
+  const selectPortfolio = useCallback((id: number | null, replace = false) => {
+    const url = new URL(window.location.href)
+    url.search = ''
+    if (id === null) url.searchParams.set('view', 'portfolios')
+    else url.searchParams.set('portfolio', String(id))
+    window.history[replace ? 'replaceState' : 'pushState'](null, '', url)
+    setLocation({ section: 'portfolios', portfolioId: id })
+  }, [])
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="/" onClick={(event) => {
           event.preventDefault()
-          setSection('home')
+          navigate('home')
         }}>
           <span className="brand-icon" aria-hidden="true">KI</span>
           <span className="brand-copy">
@@ -53,7 +73,7 @@ function App() {
                 type="button"
                 className={`navigation-link ${section === item.id ? 'navigation-link-active' : ''}`}
                 aria-current={section === item.id ? 'page' : undefined}
-                onClick={() => setSection(item.id)}
+                onClick={() => navigate(item.id)}
               >
                 {item.label}
               </button>
@@ -67,65 +87,12 @@ function App() {
           <h1>{currentSection.label}</h1>
         </header>
 
-        {section === 'home' && <HomePage />}
+        {section === 'home' && <HomePage onSelectPortfolio={selectPortfolio} />}
 
         {section === 'portfolios' && (
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Просмотр портфеля</h2>
-            </div>
-
-            <div className="portfolio-tabs" aria-label="Разделы портфеля">
-              {portfolioTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`portfolio-tab ${portfolioTab === tab.id ? 'portfolio-tab-active' : ''}`}
-                  aria-pressed={portfolioTab === tab.id}
-                  onClick={() => setPortfolioTab(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {portfolioTab === 'summary' ? (
-              <div className="portfolio-summary">
-                <div className="metric-card">
-                  <span>Стоимость портфеля</span>
-                  <strong>—</strong>
-                  <small>По последним доступным котировкам</small>
-                </div>
-                <div className="metric-card">
-                  <span>Деньги</span>
-                  <strong>—</strong>
-                  <small>Свободный остаток</small>
-                </div>
-                <div className="metric-card">
-                  <span>Активы</span>
-                  <strong>—</strong>
-                  <small>Открытые позиции</small>
-                </div>
-              </div>
-            ) : (
-              <Placeholder>
-                {portfolioTab === 'assets'
-                  ? 'Здесь будет список бумаг и их текущая стоимость.'
-                  : portfolioTab === 'trades'
-                    ? 'Здесь появится история покупок и продаж.'
-                    : 'Здесь появятся пополнения и выводы средств.'}
-              </Placeholder>
-            )}
-          </section>
+          <PortfoliosPage selectedId={portfolioId} onSelect={selectPortfolio} />
         )}
 
-        {section === 'reference' && (
-          <section className="panel">
-            <div className="panel-header">
-              <h2>Справочник бумаг</h2>
-            </div>
-          </section>
-        )}
       </main>
     </div>
   )
