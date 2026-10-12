@@ -3,7 +3,10 @@ from decimal import Decimal
 
 import pytest
 from app.cash_operations.models import CashOperation
-from app.operations.service import calculate_portfolio_state
+from app.operations.service import (
+    calculate_invested_amount,
+    calculate_portfolio_state,
+)
 from app.trades.models import Trade
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -93,6 +96,20 @@ def test_cash_operation_commissions():
 
     assert state.cash == Decimal(45)
     assert state.positions == {}
+
+
+def test_invested_amount_subtracts_withdrawals_but_not_fees_or_trades():
+    operations = [
+        make_cash_operation(
+            'deposit', '20000', day=0, order_key=1, commission='10'
+        ),
+        make_trade('buy', 1, '1000', day=1, order_key=2, commission='5'),
+        make_cash_operation(
+            'withdrawal', '1000', day=2, order_key=3, commission='3'
+        ),
+    ]
+
+    assert calculate_invested_amount(operations) == Decimal(19000)
 
 
 def test_not_buy_without_enough_cash():

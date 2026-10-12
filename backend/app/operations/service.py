@@ -72,6 +72,22 @@ def calculate_portfolio_state(
     return state
 
 
+def calculate_invested_amount(
+    operations: Iterable[CashOperation | Trade],
+) -> Decimal:
+    """Пополнения минус выводы; комиссии учитываются в результате портфеля."""
+    total = Decimal(0)
+
+    for operation in operations:
+        if isinstance(operation, CashOperation):
+            if operation.kind == 'deposit':
+                total += operation.amount
+            elif operation.kind == 'withdrawal':
+                total -= operation.amount
+
+    return total
+
+
 def load_portfolio_operations(
     session: Session,
     portfolio_id: int,

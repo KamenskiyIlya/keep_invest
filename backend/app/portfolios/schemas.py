@@ -42,3 +42,4 @@ class PortfolioValuationRead(BaseModel):
     cash: Decimal
     positions: list[PositionValuationRead]
     total_value: Decimal | None
+    invested_amount: Decimal

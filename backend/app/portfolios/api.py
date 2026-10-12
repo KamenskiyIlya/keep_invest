@@ -8,6 +8,7 @@ from t_tech.invest.exceptions import RequestError
 from ..assets.models import Asset
 from ..db import get_db_session
 from ..operations.service import (
+    calculate_invested_amount,
     calculate_portfolio_state,
     load_portfolio_operations,
 )
@@ -97,4 +98,9 @@ def get_portfolio_valuation(
             detail='Не удалось получить котировки от T-Invest',
         ) from error
 
-    return calculate_portfolio_valuation(state, assets, prices)
+    return calculate_portfolio_valuation(
+        state,
+        assets,
+        prices,
+        invested_amount=calculate_invested_amount(operations),
+    )

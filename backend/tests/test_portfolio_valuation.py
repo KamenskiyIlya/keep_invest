@@ -25,11 +25,12 @@ def test_valuation_accounts_for_instruments_in_lot():
     )
 
     valuation = calculate_portfolio_valuation(
-        state, [asset], {'test-uid': price}
+        state, [asset], {'test-uid': price}, invested_amount=Decimal(300)
     )
 
     assert valuation.positions[0].market_value == Decimal('246.90')
     assert valuation.total_value == Decimal('346.90')
+    assert valuation.invested_amount == Decimal(300)
 
 
 def test_valuation_is_unknown_when_price_is_missing():
@@ -44,7 +45,9 @@ def test_valuation_is_unknown_when_price_is_missing():
     )
     state = PortfolioState(cash=Decimal(100), positions={7: 2})
 
-    valuation = calculate_portfolio_valuation(state, [asset], {})
+    valuation = calculate_portfolio_valuation(
+        state, [asset], {}, invested_amount=Decimal(300)
+    )
 
     assert valuation.positions[0].market_value is None
     assert valuation.total_value is None

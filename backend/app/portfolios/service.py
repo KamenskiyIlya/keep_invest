@@ -22,12 +22,14 @@ class PortfolioValuation:
     cash: Decimal
     positions: list[PositionValuation]
     total_value: Decimal | None
+    invested_amount: Decimal
 
 
 def calculate_portfolio_valuation(
     state: PortfolioState,
     assets: list[Asset],
     prices: Mapping[str, CurrentPrice],
+    invested_amount: Decimal,
 ) -> PortfolioValuation:
     assets_by_id = {asset.id: asset for asset in assets}
     positions: list[PositionValuation] = []
@@ -70,4 +72,5 @@ def calculate_portfolio_valuation(
         cash=state.cash,
         positions=positions,
         total_value=None if has_missing_price else total_value,
+        invested_amount=invested_amount,
     )
