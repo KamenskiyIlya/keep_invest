@@ -72,6 +72,8 @@ def get_or_create_asset(
         ticker=details.ticker,
         name=details.name,
         kind=details.kind,
+        isin=details.isin,
+        class_code=details.class_code,
         currency=details.currency,
         lot=details.lot,
     )

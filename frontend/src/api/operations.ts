@@ -4,6 +4,8 @@ export type Asset = {
   name: string
   kind: 'stock' | 'fund' | 'bond'
   instrument_uid: string
+  isin: string | null
+  class_code: string | null
   currency: string
   lot: number
 }
@@ -13,6 +15,7 @@ export type InstrumentCandidate = {
   ticker: string
   name: string
   kind: 'stock' | 'fund'
+  isin: string | null
   class_code: string
   lot: number
 }

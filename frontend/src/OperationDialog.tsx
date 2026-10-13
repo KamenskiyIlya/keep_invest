@@ -10,7 +10,25 @@ import {
 import type { PositionOverview } from './api/portfolios'
 
 type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal'
-type SelectedInstrument = { uid: string; assetId?: number; ticker: string; name: string; lot: number }
+type InstrumentOption = {
+  uid: string
+  assetId?: number
+  ticker: string
+  name: string
+  lot: number
+  isin: string | null
+  classCode: string | null
+}
+
+function isMainTradingMode(classCode: string | null): boolean {
+  return classCode === 'TQBR' || classCode === 'TQTF'
+}
+
+function tradingModeLabel(classCode: string | null): string {
+  if (isMainTradingMode(classCode)) return `Основные торги Мосбиржи · ${classCode}`
+  if (classCode) return `Режим торгов · ${classCode}`
+  return 'Режим торгов не указан'
+}
 
 const kinds: { id: OperationKind; label: string }[] = [
   { id: 'buy', label: 'Покупка' },
@@ -46,7 +64,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [kind, setKind] = useState<OperationKind>('buy')
   const [query, setQuery] = useState('')
-  const [selectedInstrument, setSelectedInstrument] = useState<SelectedInstrument | null>(null)
+  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(null)
   const [remoteMatches, setRemoteMatches] = useState<InstrumentCandidate[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(false)
@@ -74,6 +92,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       return
     }
     const controller = new AbortController()
+    setRemoteMatches([])
     setSearching(true)
     setSearchError(false)
     const timer = window.setTimeout(() => {
@@ -102,8 +121,33 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
           .includes(query.trim().toLocaleLowerCase('ru-RU')),
       ).slice(0, 5)
     : []
-  const localUids = new Set(localMatches.map((asset) => asset.instrument_uid))
-  const suggestions = remoteMatches.filter((candidate) => !localUids.has(candidate.uid))
+  const optionsByUid = new Map<string, InstrumentOption>()
+  for (const asset of localMatches) {
+    optionsByUid.set(asset.instrument_uid, {
+      uid: asset.instrument_uid,
+      assetId: asset.id,
+      ticker: asset.ticker,
+      name: asset.name,
+      lot: asset.lot,
+      isin: asset.isin,
+      classCode: asset.class_code,
+    })
+  }
+  for (const candidate of remoteMatches) {
+    const saved = optionsByUid.get(candidate.uid)
+    optionsByUid.set(candidate.uid, {
+      uid: candidate.uid,
+      assetId: saved?.assetId,
+      ticker: candidate.ticker,
+      name: candidate.name,
+      lot: candidate.lot,
+      isin: candidate.isin ?? saved?.isin ?? null,
+      classCode: candidate.class_code || saved?.classCode || null,
+    })
+  }
+  const options = Array.from(optionsByUid.values())
+  const mainOptions = options.filter((option) => isMainTradingMode(option.classCode))
+  const otherOptions = options.filter((option) => !isMainTradingMode(option.classCode))
   const ownedAssets = assets.filter((asset) =>
     asset.kind !== 'bond' && positions?.some((position) => position.assetId === asset.id),
   )
@@ -117,7 +161,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     setSellAssetId('')
   }
 
-  function selectInstrument(instrument: SelectedInstrument) {
+  function selectInstrument(instrument: InstrumentOption) {
     setSelectedInstrument(instrument)
     setQuery(`${instrument.ticker} — ${instrument.name}`)
     setRemoteMatches([])
@@ -235,42 +279,38 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
             />
             {!selectedInstrument && query.trim().length >= 2 && (
               <div className="instrument-suggestions">
-                {localMatches.map((asset) => (
-                  <button
-                    key={asset.instrument_uid}
-                    type="button"
-                    onClick={() => selectInstrument({
-                      uid: asset.instrument_uid,
-                      assetId: asset.id,
-                      ticker: asset.ticker,
-                      name: asset.name,
-                      lot: asset.lot,
-                    })}
-                  >
-                    <strong>{asset.ticker}</strong> {asset.name} <small>Лот: {asset.lot}</small>
-                  </button>
-                ))}
-                {suggestions.map((candidate) => (
-                  <button
-                    key={candidate.uid}
-                    type="button"
-                    onClick={() => selectInstrument({
-                      uid: candidate.uid,
-                      ticker: candidate.ticker,
-                      name: candidate.name,
-                      lot: candidate.lot,
-                    })}
-                  >
-                    <strong>{candidate.ticker}</strong> {candidate.name}
-                    <small>{candidate.class_code} · лот: {candidate.lot}</small>
-                  </button>
+                {[
+                  { title: 'Основные торги', options: mainOptions },
+                  { title: 'Другие режимы торгов', options: otherOptions },
+                ].filter((group) => group.options.length > 0).map((group) => (
+                  <div key={group.title} className="instrument-suggestion-group">
+                    <div className="instrument-suggestion-group-title">{group.title}</div>
+                    {group.options.map((option) => (
+                      <button key={option.uid} type="button" onClick={() => selectInstrument(option)}>
+                        <strong>{option.ticker}</strong> {option.name}
+                        <small>
+                          {tradingModeLabel(option.classCode)}
+                          {option.isin && ` · ISIN ${option.isin}`}
+                          {' · '}
+                          Лот: {option.lot} шт.
+                        </small>
+                      </button>
+                    ))}
+                  </div>
                 ))}
                 {searching && <p>Ищем бумаги…</p>}
                 {searchError && <p>Не удалось выполнить поиск. Попробуйте ещё раз.</p>}
-                {!searching && !searchError && localMatches.length === 0 && suggestions.length === 0 && <p>Бумаги не найдены.</p>}
+                {!searching && !searchError && options.length === 0 && <p>Бумаги не найдены.</p>}
               </div>
             )}
-            {selectedInstrument && <small>Размер лота: {selectedInstrument.lot}</small>}
+            {selectedInstrument && (
+              <small>
+                {tradingModeLabel(selectedInstrument.classCode)}
+                {selectedInstrument.isin && ` · ISIN ${selectedInstrument.isin}`}
+                {' · '}
+                Лот: {selectedInstrument.lot} шт.
+              </small>
+            )}
           </div>
         )}
 
@@ -280,7 +320,10 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
             <select id="operation-sell-asset" value={sellAssetId} onChange={(event) => setSellAssetId(event.target.value)} required disabled={saving}>
               <option value="">Выберите бумагу из портфеля</option>
               {ownedAssets.map((asset) => (
-                <option key={asset.id} value={asset.id}>{asset.ticker} — {asset.name}</option>
+                <option key={asset.id} value={asset.id}>
+                  {asset.ticker} — {asset.name} · {tradingModeLabel(asset.class_code)}
+                  {asset.isin && ` · ISIN ${asset.isin}`}
+                </option>
               ))}
             </select>
             {ownedAssets.length === 0 && (

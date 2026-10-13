@@ -27,5 +27,7 @@ class Asset(Base):
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(10))
     instrument_uid: Mapped[str] = mapped_column(String(64))
+    isin: Mapped[str | None] = mapped_column(String(12))
+    class_code: Mapped[str | None] = mapped_column(String(32))
     currency: Mapped[str] = mapped_column(String(3))
     lot: Mapped[int] = mapped_column()

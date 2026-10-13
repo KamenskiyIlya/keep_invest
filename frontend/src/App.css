@@ -988,11 +988,22 @@
 
 .instrument-suggestions {
   display: grid;
-  max-height: 180px;
+  max-height: 280px;
   overflow-y: auto;
   background: #0a1018;
   border: 1px solid #304055;
   border-radius: 7px;
+}
+
+.instrument-suggestion-group {
+  display: grid;
+}
+
+.instrument-suggestion-group-title {
+  padding: 8px 12px 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .instrument-suggestions button {

@@ -14,6 +14,8 @@ class AssetRead(BaseModel):
     name: str
     kind: Literal['stock', 'fund', 'bond']
     instrument_uid: str
+    isin: str | None
+    class_code: str | None
     currency: str
     lot: int
 
@@ -25,6 +27,7 @@ class InstrumentSearchRead(BaseModel):
     ticker: str
     name: str
     kind: Literal["stock", "fund"]
+    isin: str | None
     class_code: str
     lot: int
 

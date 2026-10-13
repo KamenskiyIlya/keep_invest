@@ -10,6 +10,7 @@ class InstrumentCandidate:
     ticker: str
     name: str
     kind: str
+    isin: str | None
     class_code: str
     lot: int
 
@@ -20,6 +21,7 @@ class InstrumentDetails:
     ticker: str
     name: str
     kind: str
+    isin: str | None
     class_code: str
     currency: str
     lot: int
@@ -48,6 +50,7 @@ def search_instruments(query: str) -> list[InstrumentCandidate]:
                         ticker=item.ticker,
                         name=item.name,
                         kind=our_kind,
+                        isin=item.isin or None,
                         class_code=item.class_code,
                         lot=item.lot,
                     )
@@ -91,6 +94,7 @@ def get_instrument_details(uid: str) -> InstrumentDetails:
         ticker=instrument.ticker,
         name=instrument.name,
         kind=kind,
+        isin=instrument.isin or None,
         class_code=instrument.class_code,
         currency=currency,
         lot=instrument.lot,
