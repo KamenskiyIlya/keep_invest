@@ -220,7 +220,8 @@
 }
 
 .primary-button,
-.secondary-button {
+.secondary-button,
+.delete-portfolio-button {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 8px;
@@ -469,6 +470,32 @@
   box-shadow: inset 3px 0 var(--accent);
 }
 
+.portfolio-switcher-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid #315d47;
+  border-radius: 6px;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.portfolio-switcher-add:hover:not(:disabled) {
+  background: rgba(74, 222, 128, 0.1);
+  border-color: var(--accent);
+}
+
+.portfolio-switcher-add:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .portfolio-more {
   position: relative;
   flex: none;
@@ -545,7 +572,34 @@
 
 .portfolio-action-bar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.portfolio-action-bar > button {
+  width: 240px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.delete-portfolio-button {
+  color: #fda4af;
+  background: transparent;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+}
+
+.delete-portfolio-button:hover:not(:disabled) {
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.12);
+  border-color: #fb7185;
+}
+
+.delete-portfolio-button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .add-operation-button {
@@ -1073,7 +1127,8 @@ textarea:focus-visible {
 
   .portfolio-mobile-picker {
     display: block;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
   }
 
   .portfolio-mobile-picker select {
@@ -1096,8 +1151,16 @@ textarea:focus-visible {
     font-size: 14px;
   }
 
-  .add-operation-button {
+  .portfolio-action-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .portfolio-action-bar > button {
     width: 100%;
+  }
+
+  .add-operation-button {
     justify-content: center;
   }
 

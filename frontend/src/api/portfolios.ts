@@ -141,3 +141,10 @@ export async function createPortfolio(name: string): Promise<Portfolio> {
   }
   return (await response.json()) as Portfolio
 }
+
+export async function deletePortfolio(portfolioId: number): Promise<void> {
+  const response = await fetch(`/api/portfolios/${portfolioId}`, { method: 'DELETE' })
+  if (!response.ok) {
+    throw new Error(`Не удалось удалить портфель: ${response.status}`)
+  }
+}

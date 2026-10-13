@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import CashOperationsList from './CashOperationsList'
 import OperationDialog from './OperationDialog'
 import TradesList from './TradesList'
 import { loadAssets, type Asset } from './api/operations'
 import {
+  createPortfolio,
+  deletePortfolio,
   loadPortfolioOverview,
   loadPortfolios,
   type Portfolio,
@@ -53,6 +55,12 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
   const [tab, setTab] = useState<Tab>('summary')
   const [selectedAsset, setSelectedAsset] = useState<{ portfolioId: number; assetId: number } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newPortfolioName, setNewPortfolioName] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [deletingPortfolio, setDeletingPortfolio] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [visibleCount, setVisibleCount] = useState(3)
   const switcherRef = useRef<HTMLDivElement>(null)
@@ -87,8 +95,9 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width
       const portfolioCount = listState.status === 'ready' ? listState.portfolios.length : 0
-      const withoutMenu = Math.max(1, Math.floor((width + 6) / 266))
-      const withMenu = Math.max(1, Math.floor((width - 90 + 6) / 266))
+      const availableWidth = width - 52 // место для кнопки «+» и промежутка
+      const withoutMenu = Math.max(1, Math.floor((availableWidth + 6) / 266))
+      const withMenu = Math.max(1, Math.floor((availableWidth - 90 + 6) / 266))
       const count = portfolioCount <= withoutMenu ? portfolioCount : withMenu
       setVisibleCount(count)
     })
@@ -147,6 +156,44 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
     setTab('trades')
   }
 
+  async function handleCreatePortfolio(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = newPortfolioName.trim()
+    if (!name) return
+
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const portfolio = await createPortfolio(name)
+      setListState({ status: 'ready', portfolios: [...portfolios, portfolio] })
+      setNewPortfolioName('')
+      setCreateOpen(false)
+      onSelect(portfolio.id)
+    } catch {
+      setCreateError('Не удалось создать портфель. Попробуйте ещё раз.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleDeletePortfolio(portfolio: Portfolio) {
+    if (!window.confirm(`Удалить портфель «${portfolio.name}» вместе со всеми его сделками и денежными операциями?\nЭто действие нельзя отменить.`)) return
+
+    setDeletingPortfolio(true)
+    setDeleteError(null)
+    try {
+      await deletePortfolio(portfolio.id)
+      const remaining = portfolios.filter((item) => item.id !== portfolio.id)
+      setDialogOpen(false)
+      setListState({ status: 'ready', portfolios: remaining })
+      onSelect(remaining[0]?.id ?? null, true)
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить портфель.')
+    } finally {
+      setDeletingPortfolio(false)
+    }
+  }
+
   return (
     <>
       {listState.status === 'loading' && (
@@ -155,10 +202,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
       {listState.status === 'error' && (
         <div className="empty-state" role="alert"><p>Не удалось загрузить портфели.</p></div>
       )}
-      {listState.status === 'ready' && portfolios.length === 0 && (
-        <div className="empty-state"><p>Портфелей пока нет. Создайте первый на главной странице.</p></div>
-      )}
-      {selectedPortfolio && (
+      {listState.status === 'ready' && (
         <>
           <div className="portfolio-switcher" ref={switcherRef}>
             <div className="portfolio-switcher-list" aria-label="Выбор портфеля">
@@ -197,25 +241,84 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 </div>
               </details>
             )}
-            <label className="portfolio-mobile-picker">
-              <span className="visually-hidden">Выберите портфель</span>
-              <select
-                value={selectedId ?? ''}
-                onChange={(event) => onSelect(Number(event.target.value))}
-              >
-                {portfolios.map((portfolio) => (
-                  <option key={portfolio.id} value={portfolio.id}>{portfolio.name}</option>
-                ))}
-              </select>
-            </label>
+            {portfolios.length > 0 && (
+              <label className="portfolio-mobile-picker">
+                <span className="visually-hidden">Выберите портфель</span>
+                <select
+                  value={selectedId ?? ''}
+                  onChange={(event) => onSelect(Number(event.target.value))}
+                >
+                  {portfolios.map((portfolio) => (
+                    <option key={portfolio.id} value={portfolio.id}>{portfolio.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              className="portfolio-switcher-add"
+              type="button"
+              title="Создать портфель"
+              aria-label="Создать портфель"
+              aria-expanded={createOpen}
+              aria-controls="portfolio-switcher-create-form"
+              onClick={() => {
+                setCreateOpen((open) => !open)
+                setCreateError(null)
+              }}
+              disabled={creating}
+            >
+              +
+            </button>
           </div>
-
+          {createOpen && (
+            <form
+              id="portfolio-switcher-create-form"
+              className="portfolio-create-form"
+              onSubmit={(event) => void handleCreatePortfolio(event)}
+            >
+              <label htmlFor="portfolio-switcher-create-name">Название портфеля</label>
+              <div className="portfolio-create-fields">
+                <input
+                  id="portfolio-switcher-create-name"
+                  autoFocus
+                  value={newPortfolioName}
+                  onChange={(event) => setNewPortfolioName(event.target.value)}
+                  maxLength={100}
+                  required
+                  disabled={creating}
+                />
+                <button className="primary-button" type="submit" disabled={creating}>
+                  {creating ? 'Сохраняем…' : 'Создать'}
+                </button>
+                <button className="secondary-button" type="button" disabled={creating} onClick={() => setCreateOpen(false)}>
+                  Отмена
+                </button>
+              </div>
+              {createError && <p className="form-error" role="alert">{createError}</p>}
+            </form>
+          )}
+          {portfolios.length === 0 && (
+            <div className="empty-state"><p>Портфелей пока нет. Нажмите +, чтобы создать первый.</p></div>
+          )}
+        </>
+      )}
+      {selectedPortfolio && (
+        <>
           <div className="portfolio-action-bar">
+            <button
+              className="delete-portfolio-button"
+              type="button"
+              onClick={() => void handleDeletePortfolio(selectedPortfolio)}
+              disabled={deletingPortfolio}
+            >
+              {deletingPortfolio ? 'Удаляем…' : 'Удалить портфель'}
+            </button>
             <button className="add-operation-button" type="button" onClick={() => setDialogOpen(true)}>
               <span aria-hidden="true">+</span>
               Добавить операцию
             </button>
           </div>
+          {deleteError && <p className="operation-delete-error" role="alert">{deleteError}</p>}
 
           <section className="panel portfolio-detail">
             <div className="portfolio-tabs" aria-label="Разделы портфеля">

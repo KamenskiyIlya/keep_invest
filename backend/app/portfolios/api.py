@@ -1,11 +1,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from t_tech.invest.exceptions import RequestError
 
 from ..assets.models import Asset
+from ..cash_operations.models import CashOperation
 from ..db import get_db_session
 from ..operations.service import (
     calculate_invested_amount,
@@ -13,6 +14,7 @@ from ..operations.service import (
     load_portfolio_operations,
 )
 from ..prices.tinvest import get_last_prices
+from ..trades.models import Trade
 from .models import Portfolio
 from .schemas import (
     PortfolioCreate,
@@ -47,6 +49,22 @@ def create_portfolio(
     session.commit()
     session.refresh(portfolio)
     return portfolio
+
+
+@router.delete('/portfolios/{portfolio_id}', status_code=204)
+def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    session.execute(delete(Trade).where(Trade.portfolio_id == portfolio_id))
+    session.execute(
+        delete(CashOperation).where(CashOperation.portfolio_id == portfolio_id)
+    )
+    session.delete(portfolio)
+    session.commit()
 
 
 @router.get(
