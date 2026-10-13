@@ -59,12 +59,16 @@ type CashOperationInput = {
   comment: string | null
 }
 
-async function readJson<T>(response: Response): Promise<T> {
+async function requireOk(response: Response): Promise<void> {
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null
     const detail = body?.detail
     throw new Error(typeof detail === 'string' ? detail : `Ошибка запроса: ${response.status}`)
   }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  await requireOk(response)
   return await response.json() as T
 }
 
@@ -120,5 +124,17 @@ export async function createCashOperation(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  }))
+}
+
+export async function deleteTrade(portfolioId: number, tradeId: number): Promise<void> {
+  await requireOk(await fetch(`/api/portfolios/${portfolioId}/trades/${tradeId}`, {
+    method: 'DELETE',
+  }))
+}
+
+export async function deleteCashOperation(portfolioId: number, operationId: number): Promise<void> {
+  await requireOk(await fetch(`/api/portfolios/${portfolioId}/cash-operations/${operationId}`, {
+    method: 'DELETE',
   }))
 }

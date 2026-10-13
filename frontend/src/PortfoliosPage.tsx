@@ -341,12 +341,14 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 selectedAssetId={selectedAssetId}
                 onSelectAsset={showAssetTrades}
                 onClearAsset={() => setSelectedAsset(null)}
+                onDeleted={() => setRefreshVersion((version) => version + 1)}
               />
             ) : (
               <CashOperationsList
                 key={selectedPortfolio.id}
                 portfolioId={selectedPortfolio.id}
                 refreshVersion={refreshVersion}
+                onDeleted={() => setRefreshVersion((version) => version + 1)}
               />
             )}
           </section>

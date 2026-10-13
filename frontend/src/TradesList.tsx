@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadTrades, type Asset, type Trade } from './api/operations'
+import { deleteTrade, loadTrades, type Asset, type Trade } from './api/operations'
 import { formatLotQuantity, formatMoney, formatPrice, toKopecks } from './money'
 
 type TradeState =
@@ -24,6 +24,7 @@ type Props = {
   selectedAssetId: number | null
   onSelectAsset: (assetId: number) => void
   onClearAsset: () => void
+  onDeleted: () => void
 }
 
 export default function TradesList({
@@ -35,8 +36,27 @@ export default function TradesList({
   selectedAssetId,
   onSelectAsset,
   onClearAsset,
+  onDeleted,
 }: Props) {
   const [state, setState] = useState<TradeState>({ status: 'loading' })
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  async function handleDelete(trade: Trade, ticker: string) {
+    const kind = trade.kind === 'buy' ? 'покупку' : 'продажу'
+    if (!window.confirm(`Удалить ${kind} ${ticker} от ${dateFormatter.format(new Date(trade.occurred_at))}?\nЭто действие нельзя отменить.`)) return
+
+    setDeleteError(null)
+    setDeletingId(trade.id)
+    try {
+      await deleteTrade(portfolioId, trade.id)
+      onDeleted()
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить сделку.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -75,6 +95,7 @@ export default function TradesList({
           <button type="button" onClick={onClearAsset}>Показать все</button>
         </div>
       )}
+      {deleteError && <p className="operation-delete-error" role="alert">{deleteError}</p>}
       {visibleTrades.length === 0 && (
         <div className="empty-state">
           <p>{selectedAssetId === null
@@ -85,37 +106,47 @@ export default function TradesList({
       {visibleTrades.map((trade) => {
         const asset = assetsById.get(trade.asset_id)
         return (
-          <button
-            className="trade-row trade-row-button"
-            key={trade.id}
-            type="button"
-            onClick={() => onSelectAsset(trade.asset_id)}
-          >
-            <span className="visually-hidden">Показать все сделки с бумагой.</span>
-            <span className="trade-date">
-              <span>{dateFormatter.format(new Date(trade.occurred_at))}</span>
-              <strong className={`trade-kind trade-kind-${trade.kind}`}>
-                {trade.kind === 'buy' ? 'Покупка' : 'Продажа'}
-              </strong>
-            </span>
-            <span className="trade-asset">
-              <strong>{asset?.ticker ?? `Бумага #${trade.asset_id}`}</strong>
-              <span>{asset?.name ?? 'Название недоступно'}</span>
-            </span>
-            <span className="trade-metric">
-              <span>Количество</span>
-              <strong>{formatLotQuantity(trade.lot_quantity)}</strong>
-            </span>
-            <span className="trade-metric">
-              <span>Цена за лот</span>
-              <strong>{formatPrice(trade.price_per_lot)}</strong>
-            </span>
-            <span className="trade-metric">
-              <span>Комиссия</span>
-              <strong>{formatMoney(toKopecks(trade.commission))}</strong>
-            </span>
-            {trade.comment && <span className="trade-comment">{trade.comment}</span>}
-          </button>
+          <article className="operation-row" key={trade.id}>
+            <button
+              className="trade-row trade-row-button"
+              type="button"
+              onClick={() => onSelectAsset(trade.asset_id)}
+            >
+              <span className="visually-hidden">Показать все сделки с бумагой.</span>
+              <span className="trade-date">
+                <span>{dateFormatter.format(new Date(trade.occurred_at))}</span>
+                <strong className={`trade-kind trade-kind-${trade.kind}`}>
+                  {trade.kind === 'buy' ? 'Покупка' : 'Продажа'}
+                </strong>
+              </span>
+              <span className="trade-asset">
+                <strong>{asset?.ticker ?? `Бумага #${trade.asset_id}`}</strong>
+                <span>{asset?.name ?? 'Название недоступно'}</span>
+              </span>
+              <span className="trade-metric">
+                <span>Количество</span>
+                <strong>{formatLotQuantity(trade.lot_quantity)}</strong>
+              </span>
+              <span className="trade-metric">
+                <span>Цена за лот</span>
+                <strong>{formatPrice(trade.price_per_lot)}</strong>
+              </span>
+              <span className="trade-metric">
+                <span>Комиссия</span>
+                <strong>{formatMoney(toKopecks(trade.commission))}</strong>
+              </span>
+              {trade.comment && <span className="trade-comment">{trade.comment}</span>}
+            </button>
+            <button
+              className="delete-operation-button"
+              type="button"
+              onClick={() => void handleDelete(trade, asset?.ticker ?? `Бумага #${trade.asset_id}`)}
+              disabled={deletingId !== null}
+              aria-label={`Удалить сделку ${asset?.ticker ?? `Бумага #${trade.asset_id}`}`}
+            >
+              {deletingId === trade.id ? 'Удаляем…' : 'Удалить'}
+            </button>
+          </article>
         )
       })}
       {assetsError && <p className="portfolio-detail-note">Не удалось загрузить названия бумаг.</p>}

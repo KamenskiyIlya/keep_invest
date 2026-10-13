@@ -696,6 +696,49 @@
   border-radius: 8px;
 }
 
+.operation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.operation-row > .trade-row {
+  min-width: 0;
+}
+
+.delete-operation-button {
+  padding: 9px 12px;
+  color: #fda4af;
+  background: rgba(251, 113, 133, 0.06);
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.delete-operation-button:hover:not(:disabled) {
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.15);
+  border-color: #fb7185;
+}
+
+.delete-operation-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.operation-delete-error {
+  margin: 0;
+  padding: 10px 12px;
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.1);
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
 .trade-date,
 .trade-asset,
 .trade-metric {
@@ -1072,6 +1115,14 @@ textarea:focus-visible {
 
   .trade-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .operation-row {
+    grid-template-columns: 1fr;
+  }
+
+  .delete-operation-button {
+    justify-self: end;
   }
 
   .cash-row {

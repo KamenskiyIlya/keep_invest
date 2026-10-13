@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadCashOperations, type CashOperation } from './api/operations'
+import { deleteCashOperation, loadCashOperations, type CashOperation } from './api/operations'
 import { formatMoney, toKopecks } from './money'
 
 type CashOperationsState =
@@ -18,10 +18,29 @@ const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
 type Props = {
   portfolioId: number
   refreshVersion: number
+  onDeleted: () => void
 }
 
-export default function CashOperationsList({ portfolioId, refreshVersion }: Props) {
+export default function CashOperationsList({ portfolioId, refreshVersion, onDeleted }: Props) {
   const [state, setState] = useState<CashOperationsState>({ status: 'loading' })
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  async function handleDelete(operation: CashOperation) {
+    const kind = operation.kind === 'deposit' ? 'пополнение' : 'вывод'
+    if (!window.confirm(`Удалить ${kind} на ${formatMoney(toKopecks(operation.amount))} от ${dateFormatter.format(new Date(operation.occurred_at))}?\nЭто действие нельзя отменить.`)) return
+
+    setDeleteError(null)
+    setDeletingId(operation.id)
+    try {
+      await deleteCashOperation(portfolioId, operation.id)
+      onDeleted()
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить денежную операцию.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,6 +71,7 @@ export default function CashOperationsList({ portfolioId, refreshVersion }: Prop
 
   return (
     <div className="trade-list">
+      {deleteError && <p className="operation-delete-error" role="alert">{deleteError}</p>}
       {state.operations.map((operation) => {
         const amount = toKopecks(operation.amount)
         const commission = toKopecks(operation.commission)
@@ -59,28 +79,39 @@ export default function CashOperationsList({ portfolioId, refreshVersion }: Prop
           ? null
           : operation.kind === 'deposit' ? amount - commission : -(amount + commission)
         return (
-          <article className="trade-row cash-row" key={operation.id}>
-            <div className="trade-date">
-              <span>{dateFormatter.format(new Date(operation.occurred_at))}</span>
-              <strong className={`trade-kind cash-kind-${operation.kind}`}>
-                {operation.kind === 'deposit' ? 'Пополнение' : 'Вывод'}
-              </strong>
+          <article className="operation-row" key={operation.id}>
+            <div className="trade-row cash-row">
+              <div className="trade-date">
+                <span>{dateFormatter.format(new Date(operation.occurred_at))}</span>
+                <strong className={`trade-kind cash-kind-${operation.kind}`}>
+                  {operation.kind === 'deposit' ? 'Пополнение' : 'Вывод'}
+                </strong>
+              </div>
+              <div className="trade-metric">
+                <span>Сумма</span>
+                <strong>{formatMoney(amount)}</strong>
+              </div>
+              <div className="trade-metric">
+                <span>Комиссия</span>
+                <strong>{formatMoney(commission)}</strong>
+              </div>
+              <div className="trade-metric">
+                <span>Изменение остатка</span>
+                <strong className={operation.kind === 'deposit' ? 'cash-inflow' : 'cash-outflow'}>
+                  {balanceChange !== null && balanceChange > 0n ? '+' : ''}{formatMoney(balanceChange)}
+                </strong>
+              </div>
+              {operation.comment && <p className="trade-comment">{operation.comment}</p>}
             </div>
-            <div className="trade-metric">
-              <span>Сумма</span>
-              <strong>{formatMoney(amount)}</strong>
-            </div>
-            <div className="trade-metric">
-              <span>Комиссия</span>
-              <strong>{formatMoney(commission)}</strong>
-            </div>
-            <div className="trade-metric">
-              <span>Изменение остатка</span>
-              <strong className={operation.kind === 'deposit' ? 'cash-inflow' : 'cash-outflow'}>
-                {balanceChange !== null && balanceChange > 0n ? '+' : ''}{formatMoney(balanceChange)}
-              </strong>
-            </div>
-            {operation.comment && <p className="trade-comment">{operation.comment}</p>}
+            <button
+              className="delete-operation-button"
+              type="button"
+              onClick={() => void handleDelete(operation)}
+              disabled={deletingId !== null}
+              aria-label={`Удалить ${operation.kind === 'deposit' ? 'пополнение' : 'вывод'} на ${formatMoney(amount)}`}
+            >
+              {deletingId === operation.id ? 'Удаляем…' : 'Удалить'}
+            </button>
           </article>
         )
       })}
