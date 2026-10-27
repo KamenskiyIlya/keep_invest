@@ -78,17 +78,17 @@ def test_average_entry_price_after_partial_sale_includes_buy_commissions():
         ),
         Trade(
             kind='buy', asset_id=7, lot_quantity=2,
-            price_per_lot=Decimal(1000), commission=Decimal(20),
+            lot_size=10, price_per_instrument=Decimal(100), commission=Decimal(20),
             occurred_at=start + timedelta(days=1), order_key=2,
         ),
         Trade(
             kind='buy', asset_id=7, lot_quantity=1,
-            price_per_lot=Decimal(1200), commission=Decimal(10),
+            lot_size=10, price_per_instrument=Decimal(120), commission=Decimal(10),
             occurred_at=start + timedelta(days=2), order_key=3,
         ),
         Trade(
             kind='sell', asset_id=7, lot_quantity=1,
-            price_per_lot=Decimal(1300), commission=Decimal(7),
+            lot_size=10, price_per_instrument=Decimal(130), commission=Decimal(7),
             occurred_at=start + timedelta(days=3), order_key=4,
         ),
     ]
@@ -120,17 +120,17 @@ def test_average_entry_price_resets_after_full_sale():
         ),
         Trade(
             kind='buy', asset_id=7, lot_quantity=2,
-            price_per_lot=Decimal(1000), commission=Decimal(20),
+            lot_size=10, price_per_instrument=Decimal(100), commission=Decimal(20),
             occurred_at=start + timedelta(days=1), order_key=2,
         ),
         Trade(
             kind='sell', asset_id=7, lot_quantity=2,
-            price_per_lot=Decimal(1100), commission=Decimal(5),
+            lot_size=10, price_per_instrument=Decimal(110), commission=Decimal(5),
             occurred_at=start + timedelta(days=2), order_key=3,
         ),
         Trade(
             kind='buy', asset_id=7, lot_quantity=1,
-            price_per_lot=Decimal(1200), commission=Decimal(10),
+            lot_size=10, price_per_instrument=Decimal(120), commission=Decimal(10),
             occurred_at=start + timedelta(days=3), order_key=4,
         ),
     ]
@@ -154,7 +154,7 @@ def test_result_percent_is_unknown_when_rounded_purchase_cost_is_zero():
         ),
         Trade(
             kind='buy', asset_id=7, lot_quantity=1,
-            price_per_lot=Decimal('0.001'), commission=Decimal(0),
+            lot_size=1, price_per_instrument=Decimal('0.001'), commission=Decimal(0),
             occurred_at=start + timedelta(days=1), order_key=2,
         ),
     ])

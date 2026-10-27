@@ -741,7 +741,7 @@
 
 .trade-row {
   display: grid;
-  grid-template-columns: 145px minmax(145px, 1.4fr) minmax(100px, 0.75fr) minmax(140px, 1fr) minmax(105px, 0.8fr);
+  grid-template-columns: 145px minmax(145px, 1.4fr) minmax(100px, 0.75fr) minmax(140px, 1fr) minmax(125px, 0.9fr) minmax(105px, 0.8fr);
   align-items: center;
   gap: 14px;
   padding: 16px 18px;
@@ -803,7 +803,8 @@
 
 .trade-date > span,
 .trade-asset > span,
-.trade-metric > span {
+.trade-metric > span,
+.trade-metric > small {
   color: var(--muted);
   font-size: 12px;
 }
@@ -1106,12 +1107,18 @@ textarea:focus-visible {
   }
 
   .trade-row {
-    grid-template-columns: 130px minmax(130px, 1.3fr) repeat(3, minmax(95px, 1fr));
+    grid-template-columns: 130px minmax(130px, 1.3fr) repeat(4, minmax(95px, 1fr));
     gap: 10px;
   }
 
   .cash-row {
     grid-template-columns: 130px repeat(3, minmax(100px, 1fr));
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1400px) {
+  .trade-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

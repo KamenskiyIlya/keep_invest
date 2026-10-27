@@ -62,12 +62,22 @@ def create_trade(
             detail='Сделки с этим видом актива пока не поддерживаются',
         )
 
+    if body.instrument_quantity % asset.lot != 0:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f'Количество бумаг должно быть кратно размеру лота '
+                f'({asset.lot} шт.)'
+            ),
+        )
+
     trade = Trade(
         portfolio_id=portfolio_id,
         asset_id=body.asset_id,
         kind=body.kind,
-        lot_quantity=body.lot_quantity,
-        price_per_lot=body.price_per_lot,
+        lot_quantity=body.instrument_quantity // asset.lot,
+        lot_size=asset.lot,
+        price_per_instrument=body.price_per_instrument,
         commission=body.commission,
         occurred_at=body.occurred_at,
         comment=body.comment,

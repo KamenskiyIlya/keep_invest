@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,9 +38,7 @@ def calculate_portfolio_state(
                 raise ValueError('Не известный вид денежной операции')
 
         elif isinstance(operation, Trade):
-            amount_without_commission = (
-                operation.lot_quantity * operation.price_per_lot
-            ).quantize(ROUND_STEP, rounding=ROUND_HALF_UP)
+            amount_without_commission = operation.amount_without_commission
             current_lot_quantity = state.positions.get(operation.asset_id, 0)
 
             if operation.kind == 'buy':
@@ -55,7 +53,7 @@ def calculate_portfolio_state(
                 )
             elif operation.kind == 'sell':
                 if current_lot_quantity < operation.lot_quantity:
-                    raise ValueError('Недостаточно лотов для продажи')
+                    raise ValueError('Недостаточно бумаг для продажи')
 
                 state.cash += amount_without_commission - operation.commission
                 remaining_lots = current_lot_quantity - operation.lot_quantity

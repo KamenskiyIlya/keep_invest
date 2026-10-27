@@ -7,8 +7,10 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 class TradeCreate(BaseModel):
     asset_id: int
     kind: Literal['buy', 'sell']
-    lot_quantity: int = Field(gt=0)
-    price_per_lot: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
+    instrument_quantity: int = Field(gt=0)
+    price_per_instrument: Decimal = Field(
+        gt=0, max_digits=38, decimal_places=20
+    )
     commission: Decimal = Field(
         default=Decimal(0),
         ge=0,
@@ -25,3 +27,6 @@ class TradeRead(TradeCreate):
     id: int
     order_key: int
     portfolio_id: int
+    lot_quantity: int
+    lot_size: int
+    amount_without_commission: Decimal

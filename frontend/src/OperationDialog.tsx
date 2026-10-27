@@ -8,6 +8,7 @@ import {
   type InstrumentCandidate,
 } from './api/operations'
 import type { PositionOverview } from './api/portfolios'
+import { formatLotQuantity } from './money'
 
 type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal'
 type InstrumentOption = {
@@ -70,7 +71,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
   const [searchError, setSearchError] = useState(false)
   const [sellAssetId, setSellAssetId] = useState('')
   const [quantity, setQuantity] = useState('')
-  const [pricePerLot, setPricePerLot] = useState('')
+  const [pricePerInstrument, setPricePerInstrument] = useState('')
   const [amount, setAmount] = useState('')
   const [commission, setCommission] = useState('0')
   const [occurredAt, setOccurredAt] = useState(localDateTimeNow)
@@ -152,6 +153,13 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     asset.kind !== 'bond' && positions?.some((position) => position.assetId === asset.id),
   )
   const isTrade = kind === 'buy' || kind === 'sell'
+  const selectedLotSize = kind === 'buy'
+    ? selectedInstrument?.lot
+    : kind === 'sell' ? ownedAssets.find((asset) => asset.id === Number(sellAssetId))?.lot : undefined
+  const instrumentQuantity = Number(quantity)
+  const lotQuantity = selectedLotSize && Number.isSafeInteger(instrumentQuantity)
+    && instrumentQuantity > 0 && instrumentQuantity % selectedLotSize === 0
+    ? instrumentQuantity / selectedLotSize : null
 
   function changeKind(nextKind: OperationKind) {
     setKind(nextKind)
@@ -176,12 +184,16 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       setError('Укажите корректную комиссию в рублях.')
       return
     }
-    if (isTrade && (!Number.isSafeInteger(Number(quantity)) || Number(quantity) <= 0)) {
-      setError('Количество лотов должно быть целым положительным числом.')
+    if (isTrade && (!Number.isSafeInteger(instrumentQuantity) || instrumentQuantity <= 0)) {
+      setError('Количество бумаг должно быть целым положительным числом.')
       return
     }
-    if (isTrade && !isValidAmount(pricePerLot, 8)) {
-      setError('Укажите корректную цену за один лот.')
+    if (isTrade && selectedLotSize && lotQuantity === null) {
+      setError(`Количество бумаг должно быть кратно размеру лота (${selectedLotSize} шт.).`)
+      return
+    }
+    if (isTrade && !isValidAmount(pricePerInstrument, 20)) {
+      setError('Укажите корректную цену за одну бумагу.')
       return
     }
     if (!isTrade && !isValidAmount(amount, 2)) {
@@ -214,8 +226,8 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
           ...common,
           asset_id: assetId,
           kind,
-          lot_quantity: Number(quantity),
-          price_per_lot: normalizedDecimal(pricePerLot),
+          instrument_quantity: instrumentQuantity,
+          price_per_instrument: normalizedDecimal(pricePerInstrument),
         })
       } else {
         await createCashOperation(portfolioId, {
@@ -335,12 +347,17 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
         {isTrade ? (
           <div className="operation-fields-row">
             <div className="operation-field">
-              <label htmlFor="operation-quantity">Количество лотов</label>
+              <label htmlFor="operation-quantity">Количество бумаг</label>
               <input id="operation-quantity" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required disabled={saving} />
+              {selectedLotSize && <small>
+                {lotQuantity === null
+                  ? `В одном лоте ${selectedLotSize} шт. Укажите количество, кратное размеру лота.`
+                  : `${formatLotQuantity(lotQuantity)} · по ${selectedLotSize} шт. в лоте`}
+              </small>}
             </div>
             <div className="operation-field">
-              <label htmlFor="operation-price">Цена за один лот, ₽</label>
-              <input id="operation-price" inputMode="decimal" placeholder="0,00" value={pricePerLot} onChange={(event) => setPricePerLot(event.target.value)} required disabled={saving} />
+              <label htmlFor="operation-price">Цена за одну бумагу, ₽</label>
+              <input id="operation-price" inputMode="decimal" placeholder="0,00" value={pricePerInstrument} onChange={(event) => setPricePerInstrument(event.target.value)} required disabled={saving} />
             </div>
           </div>
         ) : (

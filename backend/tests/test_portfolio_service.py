@@ -8,6 +8,7 @@ from app.operations.service import (
     calculate_portfolio_state,
 )
 from app.trades.models import Trade
+from app.trades.schemas import TradeRead
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -32,18 +33,20 @@ def make_cash_operation(
 def make_trade(
     kind: str,
     lot_quantity: int,
-    price_per_lot: str,
+    price_per_instrument: str,
     *,
     day: int,
     order_key: int,
     asset_id: int = 1,
     commission: str = '0',
+    lot_size: int = 1,
 ) -> Trade:
     return Trade(
         kind=kind,
         asset_id=asset_id,
         lot_quantity=lot_quantity,
-        price_per_lot=Decimal(price_per_lot),
+        lot_size=lot_size,
+        price_per_instrument=Decimal(price_per_instrument),
         commission=Decimal(commission),
         occurred_at=START + timedelta(days=day),
         order_key=order_key,
@@ -214,3 +217,42 @@ def test_trade_amount_is_rounded_to_kopecks():
 
     assert state.cash == Decimal('0.00')
     assert state.positions == {1: 1}
+
+
+def test_trade_price_is_per_instrument_even_when_lot_has_multiple_instruments():
+    operations = [
+        make_cash_operation('deposit', '1000', day=0, order_key=1),
+        make_trade(
+            'buy', 2, '12.50', day=1, order_key=2,
+            lot_size=10, commission='5',
+        ),
+        make_trade(
+            'sell', 1, '15', day=2, order_key=3,
+            lot_size=10, commission='2',
+        ),
+    ]
+
+    state = calculate_portfolio_state(operations)
+
+    assert state.cash == Decimal('893.00')
+    assert state.positions == {1: 1}
+    assert state.position_costs == {1: Decimal('127.50')}
+
+
+def test_trade_amount_excludes_commission_in_api_response():
+    trade = make_trade(
+        'buy', 2, '168.49', day=1, order_key=2,
+        lot_size=10, commission='2.36',
+    )
+    trade.id = 1
+    trade.portfolio_id = 1
+    deposit = make_cash_operation('deposit', '4000', day=0, order_key=1)
+
+    state = calculate_portfolio_state([deposit, trade])
+    response = TradeRead.model_validate(trade)
+
+    assert response.amount_without_commission == Decimal('3369.80')
+    assert response.instrument_quantity == 20
+    assert response.lot_quantity == 2
+    assert response.commission == Decimal('2.36')
+    assert state.cash == Decimal('627.84')

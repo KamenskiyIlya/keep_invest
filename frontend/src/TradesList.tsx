@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteTrade, loadTrades, type Asset, type Trade } from './api/operations'
-import { formatLotQuantity, formatMoney, formatPrice, toKopecks } from './money'
+import { formatInstrumentQuantity, formatMoney, formatPrice, toKopecks } from './money'
 
 type TradeState =
   | { status: 'loading' }
@@ -124,12 +124,16 @@ export default function TradesList({
                 <span>{asset?.name ?? 'Название недоступно'}</span>
               </span>
               <span className="trade-metric">
-                <span>Количество</span>
-                <strong>{formatLotQuantity(trade.lot_quantity)}</strong>
+                <span>Количество бумаг</span>
+                <strong>{formatInstrumentQuantity(trade.instrument_quantity)}</strong>
               </span>
               <span className="trade-metric">
-                <span>Цена за лот</span>
-                <strong>{formatPrice(trade.price_per_lot)}</strong>
+                <span>Цена за бумагу</span>
+                <strong>{formatPrice(trade.price_per_instrument)}</strong>
+              </span>
+              <span className="trade-metric">
+                <span>Сумма сделки</span>
+                <strong>{formatMoney(toKopecks(trade.amount_without_commission))}</strong>
               </span>
               <span className="trade-metric">
                 <span>Комиссия</span>

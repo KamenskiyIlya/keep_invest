@@ -13,6 +13,7 @@ import {
 } from './api/portfolios'
 import {
   formatMoney,
+  formatInstrumentQuantity,
   formatLotQuantity,
   formatProfit,
   formatProfitPercent,
@@ -412,9 +413,9 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                           <strong>{formatMoney(toKopecks(position.marketValue))}</strong>
                         </span>
                         <span className="asset-list-metric">
-                          <span>Лотов в позиции</span>
-                          <strong>{formatLotQuantity(position.lotQuantity)}</strong>
-                          {asset && <small>По {asset.lot} шт. в лоте</small>}
+                          <span>Количество бумаг</span>
+                          <strong>{asset ? formatInstrumentQuantity(position.lotQuantity * asset.lot) : '—'}</strong>
+                          <small>{formatLotQuantity(position.lotQuantity)}</small>
                         </span>
                         <span className="asset-list-metric">
                           <span>Средняя цена входа</span>

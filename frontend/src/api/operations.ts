@@ -26,8 +26,11 @@ export type Trade = {
   portfolio_id: number
   asset_id: number
   kind: 'buy' | 'sell'
+  instrument_quantity: number
   lot_quantity: number
-  price_per_lot: string
+  lot_size: number
+  price_per_instrument: string
+  amount_without_commission: string
   commission: string
   occurred_at: string
   comment: string | null
@@ -47,8 +50,8 @@ export type CashOperation = {
 type TradeInput = {
   asset_id: number
   kind: 'buy' | 'sell'
-  lot_quantity: number
-  price_per_lot: string
+  instrument_quantity: number
+  price_per_instrument: string
   commission: string
   occurred_at: string
   comment: string | null

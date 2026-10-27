@@ -2,6 +2,10 @@ export const integerFormatter = new Intl.NumberFormat('ru-RU', {
   maximumFractionDigits: 0,
 })
 
+export function formatInstrumentQuantity(quantity: number): string {
+  return `${integerFormatter.format(quantity)} шт.`
+}
+
 export function formatLotQuantity(quantity: number): string {
   const lastTwo = quantity % 100
   const lastOne = quantity % 10
