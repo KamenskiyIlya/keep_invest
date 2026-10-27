@@ -123,6 +123,9 @@ export default function HomePage({ onSelectPortfolio }: Props) {
             <button
               className="primary-button"
               type="button"
+              aria-expanded={formOpen}
+              aria-controls="home-portfolio-create-form"
+              disabled={creating}
               onClick={() => {
                 setFormOpen((open) => !open)
                 setCreateError(null)
@@ -134,7 +137,7 @@ export default function HomePage({ onSelectPortfolio }: Props) {
         </div>
 
         {formOpen && (
-          <form className="portfolio-create-form" onSubmit={(event) => void handleCreate(event)}>
+          <form id="home-portfolio-create-form" className="portfolio-create-form" onSubmit={(event) => void handleCreate(event)}>
             <label htmlFor="portfolio-name">Название портфеля</label>
             <div className="portfolio-create-fields">
               <input
@@ -144,9 +147,13 @@ export default function HomePage({ onSelectPortfolio }: Props) {
                 onChange={(event) => setName(event.target.value)}
                 maxLength={100}
                 required
+                disabled={creating}
               />
               <button className="primary-button" type="submit" disabled={creating}>
                 {creating ? 'Сохраняем…' : 'Создать'}
+              </button>
+              <button className="secondary-button" type="button" disabled={creating} onClick={() => setFormOpen(false)}>
+                Отмена
               </button>
             </div>
             {createError && <p className="form-error" role="alert">{createError}</p>}
