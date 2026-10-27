@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { DayPicker } from 'react-day-picker'
+import { ru } from 'react-day-picker/locale'
+import 'react-day-picker/style.css'
 import {
   createCashOperation,
   createTrade,
@@ -8,6 +11,12 @@ import {
   type InstrumentCandidate,
 } from './api/operations'
 import type { PositionOverview } from './api/portfolios'
+import {
+  formatDateInput,
+  formatTimeInput,
+  parseDateInput,
+  parseOperationDateTime,
+} from './dateTime'
 import { formatLotQuantity } from './money'
 
 type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal'
@@ -38,11 +47,6 @@ const kinds: { id: OperationKind; label: string }[] = [
   { id: 'withdrawal', label: 'Вывод' },
 ]
 
-function localDateTimeNow(): string {
-  const now = new Date()
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
-
 function normalizedDecimal(value: string): string {
   return value.trim().replace(',', '.')
 }
@@ -63,6 +67,9 @@ type Props = {
 
 export default function OperationDialog({ portfolioId, assets, positions, onClose, onComplete }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const datePickerRef = useRef<HTMLDivElement>(null)
+  const dateInputRef = useRef<HTMLInputElement>(null)
+  const [initialDateTime] = useState(() => new Date())
   const [kind, setKind] = useState<OperationKind>('buy')
   const [query, setQuery] = useState('')
   const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(null)
@@ -74,7 +81,10 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
   const [pricePerInstrument, setPricePerInstrument] = useState('')
   const [amount, setAmount] = useState('')
   const [commission, setCommission] = useState('0')
-  const [occurredAt, setOccurredAt] = useState(localDateTimeNow)
+  const [operationDate, setOperationDate] = useState(() => formatDateInput(initialDateTime))
+  const [operationTime, setOperationTime] = useState(() => formatTimeInput(initialDateTime))
+  const [calendarMonth, setCalendarMonth] = useState(initialDateTime)
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -84,6 +94,15 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
+
+  useEffect(() => {
+    if (!calendarOpen) return
+    function closeOnOutsideClick(event: PointerEvent) {
+      if (!datePickerRef.current?.contains(event.target as Node)) setCalendarOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [calendarOpen])
 
   useEffect(() => {
     if (kind !== 'buy' || selectedInstrument || query.trim().length < 2) {
@@ -208,13 +227,21 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       setError('Выберите бумагу из портфеля.')
       return
     }
+    if (!parseDateInput(operationDate)) {
+      setError('Укажите существующую дату в формате ДД.ММ.ГГГГ.')
+      return
+    }
+    const occurredAt = parseOperationDateTime(operationDate, operationTime)
+    if (!occurredAt) {
+      setError('Укажите время в 24-часовом формате ЧЧ:ММ.')
+      return
+    }
 
     setSaving(true)
     try {
-      const timestamp = new Date(occurredAt).toISOString()
       const common = {
         commission: normalizedDecimal(commission),
-        occurred_at: timestamp,
+        occurred_at: occurredAt.toISOString(),
         comment: comment.trim() || null,
       }
 
@@ -250,8 +277,9 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       ref={dialogRef}
       aria-labelledby="operation-dialog-title"
       onCancel={(event) => {
-        if (saving) event.preventDefault()
-        else onClose()
+        if (saving || calendarOpen) event.preventDefault()
+        if (calendarOpen) setCalendarOpen(false)
+        else if (!saving) onClose()
       }}
     >
       <div className="operation-dialog-header">
@@ -372,10 +400,84 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
             <label htmlFor="operation-commission">Комиссия, ₽</label>
             <input id="operation-commission" inputMode="decimal" value={commission} onChange={(event) => setCommission(event.target.value)} required disabled={saving} />
           </div>
-          <div className="operation-field">
-            <label htmlFor="operation-date">Дата и время</label>
-            <input id="operation-date" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} required disabled={saving} />
+        </div>
+
+        <div className="operation-date-time" ref={datePickerRef}>
+          <div className="operation-fields-row">
+            <div className="operation-field">
+              <label htmlFor="operation-date">Дата</label>
+              <div className="operation-date-input">
+                <input
+                  id="operation-date"
+                  ref={dateInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="ДД.ММ.ГГГГ"
+                  value={operationDate}
+                  maxLength={10}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setOperationDate(value)
+                    const parsed = parseDateInput(value)
+                    if (parsed) setCalendarMonth(parsed)
+                  }}
+                  required
+                  disabled={saving}
+                />
+                <button
+                  className="operation-calendar-toggle"
+                  type="button"
+                  aria-label="Выбрать дату в календаре"
+                  aria-expanded={calendarOpen}
+                  aria-controls="operation-calendar"
+                  onClick={() => setCalendarOpen((open) => !open)}
+                  disabled={saving}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M7 3v4M17 3v4M3 10h18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div className="operation-field">
+              <label htmlFor="operation-time">Время</label>
+              <input
+                id="operation-time"
+                type="text"
+                inputMode="numeric"
+                placeholder="ЧЧ:ММ"
+                value={operationTime}
+                onChange={(event) => setOperationTime(event.target.value)}
+                maxLength={5}
+                required
+                disabled={saving}
+              />
+            </div>
           </div>
+          {calendarOpen && (
+            <div className="operation-calendar" id="operation-calendar">
+              <DayPicker
+                mode="single"
+                locale={ru}
+                weekStartsOn={1}
+                selected={parseDateInput(operationDate) ?? undefined}
+                month={calendarMonth}
+                onMonthChange={setCalendarMonth}
+                captionLayout="dropdown"
+                startMonth={new Date(1900, 0)}
+                endMonth={new Date(new Date().getFullYear() + 10, 11)}
+                reverseYears
+                onSelect={(date) => {
+                  if (!date) return
+                  setOperationDate(formatDateInput(date))
+                  setCalendarMonth(date)
+                  setCalendarOpen(false)
+                  dateInputRef.current?.focus()
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="operation-field">

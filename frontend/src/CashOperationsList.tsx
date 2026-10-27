@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react'
 import { deleteCashOperation, loadCashOperations, type CashOperation } from './api/operations'
+import { formatOperationDateTime } from './dateTime'
 import { formatMoney, toKopecks } from './money'
 
 type CashOperationsState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; operations: CashOperation[] }
-
-const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 type Props = {
   portfolioId: number
@@ -28,7 +21,7 @@ export default function CashOperationsList({ portfolioId, refreshVersion, onDele
 
   async function handleDelete(operation: CashOperation) {
     const kind = operation.kind === 'deposit' ? 'пополнение' : 'вывод'
-    if (!window.confirm(`Удалить ${kind} на ${formatMoney(toKopecks(operation.amount))} от ${dateFormatter.format(new Date(operation.occurred_at))}?\nЭто действие нельзя отменить.`)) return
+    if (!window.confirm(`Удалить ${kind} на ${formatMoney(toKopecks(operation.amount))} от ${formatOperationDateTime(new Date(operation.occurred_at))}?\nЭто действие нельзя отменить.`)) return
 
     setDeleteError(null)
     setDeletingId(operation.id)
@@ -82,7 +75,7 @@ export default function CashOperationsList({ portfolioId, refreshVersion, onDele
           <article className="operation-row" key={operation.id}>
             <div className="trade-row cash-row">
               <div className="trade-date">
-                <span>{dateFormatter.format(new Date(operation.occurred_at))}</span>
+                <span>{formatOperationDateTime(new Date(operation.occurred_at))}</span>
                 <strong className={`trade-kind cash-kind-${operation.kind}`}>
                   {operation.kind === 'deposit' ? 'Пополнение' : 'Вывод'}
                 </strong>

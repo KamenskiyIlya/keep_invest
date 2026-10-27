@@ -987,6 +987,92 @@
   resize: vertical;
 }
 
+.operation-date-time {
+  display: grid;
+  gap: 12px;
+}
+
+.operation-date-input {
+  position: relative;
+}
+
+.operation-date-input input {
+  padding-right: 48px;
+}
+
+.operation-calendar-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.operation-calendar-toggle:hover,
+.operation-calendar-toggle[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.operation-calendar-toggle svg {
+  width: 19px;
+  height: 19px;
+}
+
+.operation-calendar {
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px;
+  color: var(--text);
+  background: #101a25;
+  border: 1px solid #304055;
+  border-radius: 9px;
+}
+
+.operation-calendar .rdp-root {
+  --rdp-accent-color: var(--accent);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-nav_button-height: 32px;
+  --rdp-nav_button-width: 32px;
+  --rdp-nav-height: 38px;
+  font-size: 13px;
+}
+
+.operation-calendar .rdp-selected .rdp-day_button {
+  color: #062014;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.operation-calendar .rdp-day_button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.operation-calendar .rdp-dropdown_root,
+.operation-calendar .rdp-nav {
+  color: var(--text);
+}
+
+.operation-calendar .rdp-dropdown_root:hover,
+.operation-calendar .rdp-nav button:hover {
+  color: var(--accent);
+}
+
+.operation-calendar .rdp-day_button:focus-visible,
+.operation-calendar-toggle:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 2px;
+}
+
 .instrument-suggestions {
   display: grid;
   max-height: 280px;
@@ -1224,6 +1310,13 @@ textarea:focus-visible {
 
   .operation-dialog {
     padding: 18px;
+  }
+
+  .operation-calendar .rdp-root {
+    --rdp-day-height: 32px;
+    --rdp-day-width: 32px;
+    --rdp-day_button-height: 30px;
+    --rdp-day_button-width: 30px;
   }
 
   .operation-kind-picker {

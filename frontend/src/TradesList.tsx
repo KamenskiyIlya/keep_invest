@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react'
 import { deleteTrade, loadTrades, type Asset, type Trade } from './api/operations'
+import { formatOperationDateTime } from './dateTime'
 import { formatInstrumentQuantity, formatMoney, formatPrice, toKopecks } from './money'
 
 type TradeState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; trades: Trade[] }
-
-const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 type Props = {
   portfolioId: number
@@ -44,7 +37,7 @@ export default function TradesList({
 
   async function handleDelete(trade: Trade, ticker: string) {
     const kind = trade.kind === 'buy' ? 'покупку' : 'продажу'
-    if (!window.confirm(`Удалить ${kind} ${ticker} от ${dateFormatter.format(new Date(trade.occurred_at))}?\nЭто действие нельзя отменить.`)) return
+    if (!window.confirm(`Удалить ${kind} ${ticker} от ${formatOperationDateTime(new Date(trade.occurred_at))}?\nЭто действие нельзя отменить.`)) return
 
     setDeleteError(null)
     setDeletingId(trade.id)
@@ -114,7 +107,7 @@ export default function TradesList({
             >
               <span className="visually-hidden">Показать все сделки с бумагой.</span>
               <span className="trade-date">
-                <span>{dateFormatter.format(new Date(trade.occurred_at))}</span>
+                <span>{formatOperationDateTime(new Date(trade.occurred_at))}</span>
                 <strong className={`trade-kind trade-kind-${trade.kind}`}>
                   {trade.kind === 'buy' ? 'Покупка' : 'Продажа'}
                 </strong>
