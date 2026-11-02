@@ -18,6 +18,7 @@ import {
   formatProfit,
   formatProfitPercent,
   formatPrice,
+  formatQuotePercent,
   formatSignedPercent,
   integerFormatter,
   toKopecks,
@@ -405,8 +406,11 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                           </span>
                         </span>
                         <span className="asset-list-metric">
-                          <span>Цена за бумагу</span>
-                          <strong>{formatPrice(position.currentPrice)}</strong>
+                          <span>{asset?.kind === 'bond' ? 'Цена от номинала' : 'Цена за бумагу'}</span>
+                          <strong>{asset?.kind === 'bond'
+                            ? formatQuotePercent(position.quotePercent)
+                            : formatPrice(position.currentPrice)}</strong>
+                          {asset?.kind === 'bond' && <small>НКД: {formatPrice(position.accruedInterestPerInstrument, 'kopecks')}</small>}
                         </span>
                         <span className="asset-list-metric">
                           <span>Стоимость позиции</span>
@@ -418,13 +422,14 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                           <small>{formatLotQuantity(position.lotQuantity)}</small>
                         </span>
                         <span className="asset-list-metric">
-                          <span>Средняя цена входа</span>
+                          <span>{asset?.kind === 'bond' ? 'Средняя сумма покупки' : 'Средняя цена входа'}</span>
                           <strong>{formatPrice(position.averageEntryPrice, 'kopecks')}</strong>
                         </span>
                         <span className={`asset-list-metric asset-list-result ${positionResultClass}`}>
-                          <span>Результат позиции</span>
+                          <span>{asset?.kind === 'bond' ? 'Изменение стоимости' : 'Результат позиции'}</span>
                           <strong>{formatProfit(positionResult)}</strong>
                           <small>{formatSignedPercent(position.unrealizedResultPercent)}</small>
+                          {asset?.kind === 'bond' && <small>Без учёта купонов</small>}
                         </span>
                       </button>
                     )
@@ -451,6 +456,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
               <CashOperationsList
                 key={selectedPortfolio.id}
                 portfolioId={selectedPortfolio.id}
+                assets={assets}
                 refreshVersion={refreshVersion}
                 onDeleted={() => setRefreshVersion((version) => version + 1)}
               />

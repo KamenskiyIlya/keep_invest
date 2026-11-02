@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from ..bonds.schemas import BondTradeDetailsRead
+
 
 class TradeCreate(BaseModel):
     asset_id: int
@@ -30,3 +32,4 @@ class TradeRead(TradeCreate):
     lot_quantity: int
     lot_size: int
     amount_without_commission: Decimal
+    bond_details: BondTradeDetailsRead | None = None

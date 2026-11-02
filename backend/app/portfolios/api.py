@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from t_tech.invest.exceptions import RequestError
 
 from ..assets.models import Asset
+from ..bonds.models import BondPayment
 from ..cash_operations.models import CashOperation
 from ..db import get_db_session
 from ..operations.service import (
@@ -60,6 +61,7 @@ def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     session.execute(delete(Trade).where(Trade.portfolio_id == portfolio_id))
+    session.execute(delete(BondPayment).where(BondPayment.portfolio_id == portfolio_id))
     session.execute(
         delete(CashOperation).where(CashOperation.portfolio_id == portfolio_id)
     )
@@ -109,7 +111,10 @@ def get_portfolio_valuation(
     )
 
     try:
-        prices = get_last_prices([asset.instrument_uid for asset in assets])
+        prices = get_last_prices(
+            [asset.instrument_uid for asset in assets],
+            [asset.instrument_uid for asset in assets if asset.kind == 'bond'],
+        )
         prices_unavailable = False
     except RequestError:
         prices = {}

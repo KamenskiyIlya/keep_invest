@@ -8,13 +8,19 @@ export type Asset = {
   class_code: string | null
   currency: string
   lot: number
+  bond: {
+    nominal: string
+    maturity_date: string | null
+    amortization_flag: boolean
+    indexed_nominal_flag: boolean
+  } | null
 }
 
 export type InstrumentCandidate = {
   uid: string
   ticker: string
   name: string
-  kind: 'stock' | 'fund'
+  kind: 'stock' | 'fund' | 'bond'
   isin: string | null
   class_code: string
   lot: number
@@ -32,6 +38,23 @@ export type Trade = {
   price_per_instrument: string
   amount_without_commission: string
   commission: string
+  occurred_at: string
+  comment: string | null
+  bond_details: {
+    clean_price_percent: string
+    nominal_at_trade: string
+    accrued_interest: string
+  } | null
+}
+
+export type BondPayment = {
+  id: number
+  order_key: number
+  portfolio_id: number
+  asset_id: number
+  kind: 'coupon' | 'redemption'
+  amount: string
+  quantity: number | null
   occurred_at: string
   comment: string | null
 }
@@ -61,6 +84,26 @@ type CashOperationInput = {
   kind: 'deposit' | 'withdrawal'
   amount: string
   commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+type BondTradeInput = {
+  asset_id: number
+  kind: 'buy' | 'sell'
+  instrument_quantity: number
+  clean_price_percent: string
+  total_amount: string
+  commission: string
+  occurred_at: string
+  comment: string | null
+}
+
+type BondPaymentInput = {
+  asset_id: number
+  kind: 'coupon' | 'redemption'
+  amount: string
+  quantity: number | null
   occurred_at: string
   comment: string | null
 }
@@ -97,6 +140,14 @@ export async function loadCashOperations(
   )
 }
 
+export async function loadBondPayments(
+  portfolioId: number, signal?: AbortSignal,
+): Promise<BondPayment[]> {
+  return readJson<BondPayment[]>(
+    await fetch(`/api/portfolios/${portfolioId}/bond-payments`, { signal }),
+  )
+}
+
 export async function searchInstruments(
   query: string,
   signal?: AbortSignal,
@@ -122,6 +173,26 @@ export async function createTrade(portfolioId: number, input: TradeInput): Promi
   }))
 }
 
+export async function createBondTrade(
+  portfolioId: number, input: BondTradeInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/bond-trades`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
+export async function createBondPayment(
+  portfolioId: number, input: BondPaymentInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/bond-payments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
 export async function createCashOperation(
   portfolioId: number,
   input: CashOperationInput,
@@ -141,6 +212,12 @@ export async function deleteTrade(portfolioId: number, tradeId: number): Promise
 
 export async function deleteCashOperation(portfolioId: number, operationId: number): Promise<void> {
   await requireOk(await fetch(`/api/portfolios/${portfolioId}/cash-operations/${operationId}`, {
+    method: 'DELETE',
+  }))
+}
+
+export async function deleteBondPayment(portfolioId: number, paymentId: number): Promise<void> {
+  await requireOk(await fetch(`/api/portfolios/${portfolioId}/bond-payments/${paymentId}`, {
     method: 'DELETE',
   }))
 }

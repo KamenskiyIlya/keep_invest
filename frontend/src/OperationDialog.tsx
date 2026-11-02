@@ -3,6 +3,8 @@ import { DayPicker } from 'react-day-picker'
 import { ru } from 'react-day-picker/locale'
 import 'react-day-picker/style.css'
 import {
+  createBondPayment,
+  createBondTrade,
   createCashOperation,
   createTrade,
   getOrCreateAsset,
@@ -17,9 +19,9 @@ import {
   parseDateInput,
   parseOperationDateTime,
 } from './dateTime'
-import { formatLotQuantity } from './money'
+import { formatLotQuantity, formatMoney, toKopecks } from './money'
 
-type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal'
+type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'coupon' | 'redemption'
 type InstrumentOption = {
   uid: string
   assetId?: number
@@ -28,10 +30,11 @@ type InstrumentOption = {
   lot: number
   isin: string | null
   classCode: string | null
+  kind: Asset['kind']
 }
 
 function isMainTradingMode(classCode: string | null): boolean {
-  return classCode === 'TQBR' || classCode === 'TQTF'
+  return classCode === 'TQBR' || classCode === 'TQTF' || classCode === 'TQOB'
 }
 
 function tradingModeLabel(classCode: string | null): string {
@@ -45,6 +48,8 @@ const kinds: { id: OperationKind; label: string }[] = [
   { id: 'sell', label: 'Продажа' },
   { id: 'deposit', label: 'Пополнение' },
   { id: 'withdrawal', label: 'Вывод' },
+  { id: 'coupon', label: 'Купон' },
+  { id: 'redemption', label: 'Погашение' },
 ]
 
 function normalizedDecimal(value: string): string {
@@ -55,6 +60,22 @@ function isValidAmount(value: string, decimalPlaces: number, allowZero = false):
   const normalized = normalizedDecimal(value)
   if (!new RegExp(`^\\d+(?:\\.\\d{1,${decimalPlaces}})?$`).test(normalized)) return false
   return allowZero ? Number(normalized) >= 0 : Number(normalized) > 0
+}
+
+function bondBreakdown(
+  nominal: string, quantity: number, percent: string, total: string,
+  commission: string, kind: 'buy' | 'sell',
+): { clean: bigint; accrued: bigint } | null {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0 || !isValidAmount(percent, 6)) return null
+  const nominalKopecks = toKopecks(nominal)
+  const totalKopecks = toKopecks(normalizedDecimal(total))
+  const commissionKopecks = toKopecks(normalizedDecimal(commission))
+  if (nominalKopecks === null || totalKopecks === null || commissionKopecks === null) return null
+  const [whole, fraction = ''] = normalizedDecimal(percent).split('.')
+  const percentUnits = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))
+  const clean = (nominalKopecks * BigInt(quantity) * percentUnits + 50_000_000n) / 100_000_000n
+  const accrued = totalKopecks + (kind === 'buy' ? -commissionKopecks : commissionKopecks) - clean
+  return { clean, accrued }
 }
 
 type Props = {
@@ -73,12 +94,18 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
   const [kind, setKind] = useState<OperationKind>('buy')
   const [query, setQuery] = useState('')
   const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(null)
+  const [selectedBondAsset, setSelectedBondAsset] = useState<Asset | null>(null)
+  const [bondLoading, setBondLoading] = useState(false)
+  const [bondError, setBondError] = useState<string | null>(null)
   const [remoteMatches, setRemoteMatches] = useState<InstrumentCandidate[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(false)
   const [sellAssetId, setSellAssetId] = useState('')
+  const [paymentAssetId, setPaymentAssetId] = useState('')
   const [quantity, setQuantity] = useState('')
   const [pricePerInstrument, setPricePerInstrument] = useState('')
+  const [cleanPricePercent, setCleanPricePercent] = useState('')
+  const [totalAmount, setTotalAmount] = useState('')
   const [amount, setAmount] = useState('')
   const [commission, setCommission] = useState('0')
   const [operationDate, setOperationDate] = useState(() => formatDateInput(initialDateTime))
@@ -134,9 +161,39 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     }
   }, [kind, query, selectedInstrument])
 
+  useEffect(() => {
+    if (kind !== 'buy' || selectedInstrument?.kind !== 'bond') {
+      setSelectedBondAsset(null)
+      setBondLoading(false)
+      setBondError(null)
+      return
+    }
+    const instrument = selectedInstrument
+    const saved = assets.find((asset) => asset.instrument_uid === instrument.uid)
+    if (saved?.bond) {
+      setSelectedBondAsset(saved)
+      setBondLoading(false)
+      return
+    }
+    let active = true
+    setSelectedBondAsset(null)
+    setBondLoading(true)
+    setBondError(null)
+    void getOrCreateAsset(instrument.uid)
+      .then((asset) => {
+        if (active) setSelectedBondAsset(asset)
+      })
+      .catch((caught) => {
+        if (active) setBondError(caught instanceof Error ? caught.message : 'Не удалось загрузить облигацию.')
+      })
+      .finally(() => {
+        if (active) setBondLoading(false)
+      })
+    return () => { active = false }
+  }, [kind, selectedInstrument, assets])
+
   const localMatches = kind === 'buy' && !selectedInstrument && query.trim().length >= 2
     ? assets.filter((asset) =>
-        asset.kind !== 'bond' &&
         `${asset.ticker} ${asset.name}`.toLocaleLowerCase('ru-RU')
           .includes(query.trim().toLocaleLowerCase('ru-RU')),
       ).slice(0, 5)
@@ -151,6 +208,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       lot: asset.lot,
       isin: asset.isin,
       classCode: asset.class_code,
+      kind: asset.kind,
     })
   }
   for (const candidate of remoteMatches) {
@@ -163,22 +221,36 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       lot: candidate.lot,
       isin: candidate.isin ?? saved?.isin ?? null,
       classCode: candidate.class_code || saved?.classCode || null,
+      kind: candidate.kind,
     })
   }
   const options = Array.from(optionsByUid.values())
   const mainOptions = options.filter((option) => isMainTradingMode(option.classCode))
   const otherOptions = options.filter((option) => !isMainTradingMode(option.classCode))
   const ownedAssets = assets.filter((asset) =>
-    asset.kind !== 'bond' && positions?.some((position) => position.assetId === asset.id),
+    positions?.some((position) => position.assetId === asset.id),
   )
+  const bondAssets = assets.filter((asset) => asset.kind === 'bond')
   const isTrade = kind === 'buy' || kind === 'sell'
+  const selectedAsset = kind === 'buy'
+    ? selectedBondAsset
+    : assets.find((asset) => asset.id === Number(sellAssetId)) ?? null
+  const isBondTrade = isTrade && (
+    kind === 'buy' ? selectedInstrument?.kind === 'bond' : selectedAsset?.kind === 'bond'
+  )
   const selectedLotSize = kind === 'buy'
     ? selectedInstrument?.lot
-    : kind === 'sell' ? ownedAssets.find((asset) => asset.id === Number(sellAssetId))?.lot : undefined
+    : kind === 'sell' ? selectedAsset?.lot : undefined
   const instrumentQuantity = Number(quantity)
   const lotQuantity = selectedLotSize && Number.isSafeInteger(instrumentQuantity)
     && instrumentQuantity > 0 && instrumentQuantity % selectedLotSize === 0
     ? instrumentQuantity / selectedLotSize : null
+  const breakdown = isBondTrade && selectedAsset?.bond && (kind === 'buy' || kind === 'sell')
+    ? bondBreakdown(
+        selectedAsset.bond.nominal, instrumentQuantity, cleanPricePercent,
+        totalAmount, commission, kind,
+      )
+    : null
 
   function changeKind(nextKind: OperationKind) {
     setKind(nextKind)
@@ -186,6 +258,9 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     setQuery('')
     setSelectedInstrument(null)
     setSellAssetId('')
+    setPaymentAssetId('')
+    setSelectedBondAsset(null)
+    setBondError(null)
   }
 
   function selectInstrument(instrument: InstrumentOption) {
@@ -199,7 +274,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     event.preventDefault()
     setError(null)
 
-    if (!isValidAmount(commission, 2, true)) {
+    if (kind !== 'coupon' && kind !== 'redemption' && !isValidAmount(commission, 2, true)) {
       setError('Укажите корректную комиссию в рублях.')
       return
     }
@@ -211,8 +286,20 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       setError(`Количество бумаг должно быть кратно размеру лота (${selectedLotSize} шт.).`)
       return
     }
-    if (isTrade && !isValidAmount(pricePerInstrument, 20)) {
+    if (isTrade && !isBondTrade && !isValidAmount(pricePerInstrument, 20)) {
       setError('Укажите корректную цену за одну бумагу.')
+      return
+    }
+    if (isBondTrade && (!isValidAmount(cleanPricePercent, 6) || !isValidAmount(totalAmount, 2))) {
+      setError('Укажите цену облигации в процентах и итоговую сумму в рублях.')
+      return
+    }
+    if (isBondTrade && (!selectedAsset?.bond || bondLoading || bondError)) {
+      setError(bondError ?? 'Дождитесь загрузки параметров облигации.')
+      return
+    }
+    if (isBondTrade && breakdown && breakdown.accrued < 0n) {
+      setError('Итоговая сумма меньше чистой цены с учётом комиссии.')
       return
     }
     if (!isTrade && !isValidAmount(amount, 2)) {
@@ -226,6 +313,18 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     if (kind === 'sell' && !sellAssetId) {
       setError('Выберите бумагу из портфеля.')
       return
+    }
+    if ((kind === 'coupon' || kind === 'redemption') && !paymentAssetId) {
+      setError('Выберите облигацию.')
+      return
+    }
+    if (kind === 'redemption') {
+      const paymentAsset = bondAssets.find((asset) => asset.id === Number(paymentAssetId))
+      if (!paymentAsset || !Number.isSafeInteger(instrumentQuantity) || instrumentQuantity <= 0
+        || instrumentQuantity % paymentAsset.lot !== 0) {
+        setError('Укажите количество облигаций, кратное размеру лота.')
+        return
+      }
     }
     if (!parseDateInput(operationDate)) {
       setError('Укажите существующую дату в формате ДД.ММ.ГГГГ.')
@@ -247,14 +346,34 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
 
       if (kind === 'buy' || kind === 'sell') {
         const assetId = kind === 'buy'
-          ? selectedInstrument!.assetId ?? (await getOrCreateAsset(selectedInstrument!.uid)).id
+          ? selectedInstrument!.assetId ?? selectedBondAsset?.id ?? (await getOrCreateAsset(selectedInstrument!.uid)).id
           : Number(sellAssetId)
-        await createTrade(portfolioId, {
-          ...common,
-          asset_id: assetId,
+        if (isBondTrade) {
+          await createBondTrade(portfolioId, {
+            ...common,
+            asset_id: assetId,
+            kind,
+            instrument_quantity: instrumentQuantity,
+            clean_price_percent: normalizedDecimal(cleanPricePercent),
+            total_amount: normalizedDecimal(totalAmount),
+          })
+        } else {
+          await createTrade(portfolioId, {
+            ...common,
+            asset_id: assetId,
+            kind,
+            instrument_quantity: instrumentQuantity,
+            price_per_instrument: normalizedDecimal(pricePerInstrument),
+          })
+        }
+      } else if (kind === 'coupon' || kind === 'redemption') {
+        await createBondPayment(portfolioId, {
+          asset_id: Number(paymentAssetId),
           kind,
-          instrument_quantity: instrumentQuantity,
-          price_per_instrument: normalizedDecimal(pricePerInstrument),
+          amount: normalizedDecimal(amount),
+          quantity: kind === 'redemption' ? instrumentQuantity : null,
+          occurred_at: common.occurred_at,
+          comment: common.comment,
         })
       } else {
         await createCashOperation(portfolioId, {
@@ -329,7 +448,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
                       <button key={option.uid} type="button" onClick={() => selectInstrument(option)}>
                         <strong>{option.ticker}</strong> {option.name}
                         <small>
-                          {tradingModeLabel(option.classCode)}
+                          {option.kind === 'bond' ? 'Облигация · ' : ''}{tradingModeLabel(option.classCode)}
                           {option.isin && ` · ISIN ${option.isin}`}
                           {' · '}
                           Лот: {option.lot} шт.
@@ -345,12 +464,14 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
             )}
             {selectedInstrument && (
               <small>
-                {tradingModeLabel(selectedInstrument.classCode)}
+                {selectedInstrument.kind === 'bond' ? 'Облигация · ' : ''}{tradingModeLabel(selectedInstrument.classCode)}
                 {selectedInstrument.isin && ` · ISIN ${selectedInstrument.isin}`}
                 {' · '}
                 Лот: {selectedInstrument.lot} шт.
               </small>
             )}
+            {bondLoading && <small>Загружаем номинал облигации…</small>}
+            {bondError && <small className="form-error" role="alert">{bondError}</small>}
           </div>
         )}
 
@@ -372,6 +493,19 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
           </div>
         )}
 
+        {(kind === 'coupon' || kind === 'redemption') && (
+          <div className="operation-field">
+            <label htmlFor="operation-payment-asset">Облигация</label>
+            <select id="operation-payment-asset" value={paymentAssetId} onChange={(event) => setPaymentAssetId(event.target.value)} required disabled={saving}>
+              <option value="">Выберите облигацию</option>
+              {bondAssets.map((asset) => (
+                <option key={asset.id} value={asset.id}>{asset.ticker} — {asset.name}</option>
+              ))}
+            </select>
+            {bondAssets.length === 0 && <small>Сначала добавьте сделку с облигацией.</small>}
+          </div>
+        )}
+
         {isTrade ? (
           <div className="operation-fields-row">
             <div className="operation-field">
@@ -384,23 +518,53 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
               </small>}
             </div>
             <div className="operation-field">
-              <label htmlFor="operation-price">Цена за одну бумагу, ₽</label>
-              <input id="operation-price" inputMode="decimal" placeholder="0,00" value={pricePerInstrument} onChange={(event) => setPricePerInstrument(event.target.value)} required disabled={saving} />
+              <label htmlFor="operation-price">{isBondTrade ? 'Цена от номинала, %' : 'Цена за одну бумагу, ₽'}</label>
+              <input
+                id="operation-price"
+                inputMode="decimal"
+                placeholder={isBondTrade ? '92,55' : '0,00'}
+                value={isBondTrade ? cleanPricePercent : pricePerInstrument}
+                onChange={(event) => isBondTrade
+                  ? setCleanPricePercent(event.target.value)
+                  : setPricePerInstrument(event.target.value)}
+                required
+                disabled={saving}
+              />
             </div>
           </div>
         ) : (
           <div className="operation-field">
-            <label htmlFor="operation-amount">Сумма, ₽</label>
+            <label htmlFor="operation-amount">{kind === 'coupon' || kind === 'redemption' ? 'Зачислено на счёт, ₽' : 'Сумма, ₽'}</label>
             <input id="operation-amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={saving} />
           </div>
         )}
 
-        <div className="operation-fields-row">
+        {kind === 'redemption' && (
           <div className="operation-field">
-            <label htmlFor="operation-commission">Комиссия, ₽</label>
-            <input id="operation-commission" inputMode="decimal" value={commission} onChange={(event) => setCommission(event.target.value)} required disabled={saving} />
+            <label htmlFor="operation-quantity">Количество погашенных облигаций</label>
+            <input id="operation-quantity" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required disabled={saving} />
           </div>
-        </div>
+        )}
+
+        {isBondTrade && (
+          <div className="operation-field">
+            <label htmlFor="operation-total-amount">{kind === 'buy' ? 'Списано со счёта, включая комиссию, ₽' : 'Зачислено на счёт, после комиссии, ₽'}</label>
+            <input id="operation-total-amount" inputMode="decimal" placeholder="0,00" value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} required disabled={saving} />
+            {selectedAsset?.bond && <small>Номинал: {formatMoney(toKopecks(selectedAsset.bond.nominal))}</small>}
+            {breakdown && <small>
+              Чистая цена: {formatMoney(breakdown.clean)} · Расчётный НКД: {formatMoney(breakdown.accrued)}
+            </small>}
+          </div>
+        )}
+
+        {kind !== 'coupon' && kind !== 'redemption' && (
+          <div className="operation-fields-row">
+            <div className="operation-field">
+              <label htmlFor="operation-commission">Комиссия, ₽</label>
+              <input id="operation-commission" inputMode="decimal" value={commission} onChange={(event) => setCommission(event.target.value)} required disabled={saving} />
+            </div>
+          </div>
+        )}
 
         <div className="operation-date-time" ref={datePickerRef}>
           <div className="operation-fields-row">
@@ -488,7 +652,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="operation-form-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>Отмена</button>
-          <button className="primary-button" type="submit" disabled={saving || (kind === 'sell' && ownedAssets.length === 0)}>
+          <button className="primary-button" type="submit" disabled={saving || bondLoading || (kind === 'sell' && ownedAssets.length === 0)}>
             {saving ? 'Сохраняем…' : 'Сохранить'}
           </button>
         </div>

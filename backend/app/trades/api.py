@@ -55,7 +55,7 @@ def create_trade(
     if not asset:
         raise HTTPException(status_code=404, detail='Актив не найден')
 
-    # Пока только акции и фонды, облигации настроить потом
+    # Для облигаций нужны процентная котировка и фактическая сумма сделки.
     if asset.kind not in ('stock', 'fund'):
         raise HTTPException(
             status_code=422,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteTrade, loadTrades, type Asset, type Trade } from './api/operations'
 import { formatOperationDateTime } from './dateTime'
-import { formatInstrumentQuantity, formatMoney, formatPrice, toKopecks } from './money'
+import { formatInstrumentQuantity, formatMoney, formatPrice, formatQuotePercent, toKopecks } from './money'
 
 type TradeState =
   | { status: 'loading' }
@@ -98,6 +98,11 @@ export default function TradesList({
       )}
       {visibleTrades.map((trade) => {
         const asset = assetsById.get(trade.asset_id)
+        const isBond = asset?.kind === 'bond' && trade.bond_details !== null
+        const gross = toKopecks(trade.amount_without_commission)
+        const commission = toKopecks(trade.commission)
+        const total = gross === null || commission === null ? null
+          : trade.kind === 'buy' ? gross + commission : gross - commission
         return (
           <article className="operation-row" key={trade.id}>
             <button
@@ -121,12 +126,15 @@ export default function TradesList({
                 <strong>{formatInstrumentQuantity(trade.instrument_quantity)}</strong>
               </span>
               <span className="trade-metric">
-                <span>Цена за бумагу</span>
-                <strong>{formatPrice(trade.price_per_instrument)}</strong>
+                <span>{isBond ? 'Цена от номинала' : 'Цена за бумагу'}</span>
+                <strong>{isBond
+                  ? formatQuotePercent(trade.bond_details?.clean_price_percent ?? null)
+                  : formatPrice(trade.price_per_instrument)}</strong>
+                {isBond && <small>НКД: {formatMoney(toKopecks(trade.bond_details?.accrued_interest ?? null))}</small>}
               </span>
               <span className="trade-metric">
-                <span>Сумма сделки</span>
-                <strong>{formatMoney(toKopecks(trade.amount_without_commission))}</strong>
+                <span>{isBond ? (trade.kind === 'buy' ? 'Списано' : 'Зачислено') : 'Сумма сделки'}</span>
+                <strong>{formatMoney(isBond ? total : gross)}</strong>
               </span>
               <span className="trade-metric">
                 <span>Комиссия</span>

@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..bonds.models import BondPayment
 from ..cash_operations.models import CashOperation
 from ..trades.models import Trade
 
@@ -19,7 +20,7 @@ class PortfolioState:
 
 
 def calculate_portfolio_state(
-    operations: Iterable[CashOperation | Trade],
+    operations: Iterable[CashOperation | Trade | BondPayment],
 ) -> PortfolioState:
     state = PortfolioState(cash=Decimal(0), positions={}, position_costs={})
 
@@ -36,6 +37,35 @@ def calculate_portfolio_state(
                 state.cash -= operation.amount + operation.commission
             else:
                 raise ValueError('Не известный вид денежной операции')
+
+        elif isinstance(operation, BondPayment):
+            state.cash += operation.amount
+            if operation.kind == 'redemption':
+                if (
+                    not operation.quantity
+                    or not operation.lot_size
+                    or operation.lot_size <= 0
+                    or operation.quantity <= 0
+                    or operation.quantity % operation.lot_size != 0
+                ):
+                    raise ValueError(
+                        'Некорректное количество погашенных облигаций'
+                    )
+                current_lots = state.positions.get(operation.asset_id, 0)
+                redeemed_lots = operation.quantity // operation.lot_size
+                if current_lots < redeemed_lots:
+                    raise ValueError('Недостаточно облигаций для погашения')
+                remaining_lots = current_lots - redeemed_lots
+                if remaining_lots:
+                    state.positions[operation.asset_id] = remaining_lots
+                    state.position_costs[operation.asset_id] *= Decimal(
+                        remaining_lots
+                    ) / Decimal(current_lots)
+                else:
+                    del state.positions[operation.asset_id]
+                    del state.position_costs[operation.asset_id]
+            elif operation.kind != 'coupon':
+                raise ValueError('Неизвестный вид выплаты')
 
         elif isinstance(operation, Trade):
             amount_without_commission = operation.amount_without_commission
@@ -60,9 +90,9 @@ def calculate_portfolio_state(
 
                 if remaining_lots:
                     state.positions[operation.asset_id] = remaining_lots
-                    state.position_costs[operation.asset_id] *= (
-                        Decimal(remaining_lots) / Decimal(current_lot_quantity)
-                    )
+                    state.position_costs[operation.asset_id] *= Decimal(
+                        remaining_lots
+                    ) / Decimal(current_lot_quantity)
                 else:
                     del state.positions[operation.asset_id]
                     del state.position_costs[operation.asset_id]
@@ -81,7 +111,7 @@ def calculate_portfolio_state(
 
 
 def calculate_invested_amount(
-    operations: Iterable[CashOperation | Trade],
+    operations: Iterable[CashOperation | Trade | BondPayment],
 ) -> Decimal:
     """Пополнения минус выводы; комиссии учитываются в результате портфеля."""
     total = Decimal(0)
@@ -99,7 +129,7 @@ def calculate_invested_amount(
 def load_portfolio_operations(
     session: Session,
     portfolio_id: int,
-) -> list[CashOperation | Trade]:
+) -> list[CashOperation | Trade | BondPayment]:
     cash_operations = list(
         session.scalars(
             select(CashOperation).where(
@@ -113,4 +143,10 @@ def load_portfolio_operations(
         )
     )
 
-    return cash_operations + trades
+    bond_payments = list(
+        session.scalars(
+            select(BondPayment).where(BondPayment.portfolio_id == portfolio_id)
+        )
+    )
+
+    return cash_operations + trades + bond_payments

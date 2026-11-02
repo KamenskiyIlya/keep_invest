@@ -1,21 +1,29 @@
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from t_tech.invest import Client
+from t_tech.invest import Client, InstrumentIdType
+from t_tech.invest.exceptions import RequestError
 from t_tech.invest.schemas import LastPriceType
-from t_tech.invest.utils import quotation_to_decimal
+from t_tech.invest.utils import money_to_decimal, quotation_to_decimal
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class CurrentPrice:
     instrument_uid: str
-    price: Decimal
-    quoted_at: datetime
+    price: Decimal | None
+    quoted_at: datetime | None
+    nominal: Decimal | None = None
+    accrued_interest: Decimal | None = None
 
 
-def get_last_prices(instrument_uids: list[str]) -> dict[str, CurrentPrice]:
+def get_last_prices(
+    instrument_uids: list[str], bond_uids: list[str] | None = None
+) -> dict[str, CurrentPrice]:
     unique_uids = list(set(instrument_uids))
     if not unique_uids:
         return {}
@@ -25,12 +33,33 @@ def get_last_prices(instrument_uids: list[str]) -> dict[str, CurrentPrice]:
             instrument_id=unique_uids,
             last_price_type=LastPriceType.LAST_PRICE_EXCHANGE,
         )
-
-    return {
-        instrument.instrument_uid: CurrentPrice(
-            instrument_uid=instrument.instrument_uid,
-            price=quotation_to_decimal(instrument.price),
-            quoted_at=instrument.time,
-        )
-        for instrument in response.last_prices
-    }
+        prices = {
+            instrument.instrument_uid: CurrentPrice(
+                instrument_uid=instrument.instrument_uid,
+                price=quotation_to_decimal(instrument.price),
+                quoted_at=instrument.time,
+            )
+            for instrument in response.last_prices
+        }
+        for uid in set(bond_uids or []):
+            current_price = prices.get(uid)
+            try:
+                bond = client.instruments.bond_by(
+                    id_type=InstrumentIdType.INSTRUMENT_ID_TYPE_UID, id=uid
+                ).instrument
+            except RequestError as error:
+                logger.warning(
+                    'Не удалось получить параметры облигации %s: %s',
+                    uid, error.code,
+                )
+                continue
+            if bond.nominal.currency.lower() != 'rub':
+                continue
+            prices[uid] = CurrentPrice(
+                instrument_uid=uid,
+                price=current_price.price if current_price else None,
+                quoted_at=current_price.quoted_at if current_price else None,
+                nominal=money_to_decimal(bond.nominal),
+                accrued_interest=money_to_decimal(bond.aci_value),
+            )
+    return prices

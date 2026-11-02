@@ -1,0 +1,88 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from ..db import Base
+from ..operations.ordering import operation_order_seq
+
+
+class Bond(Base):
+    __tablename__ = 'bonds'
+    __table_args__ = (
+        CheckConstraint('nominal > 0', name='ck_bonds_nominal_positive'),
+    )
+
+    asset_id: Mapped[int] = mapped_column(
+        ForeignKey('assets.id'), primary_key=True
+    )
+    nominal: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    maturity_date: Mapped[date | None] = mapped_column(Date)
+    amortization_flag: Mapped[bool] = mapped_column(default=False)
+    indexed_nominal_flag: Mapped[bool] = mapped_column(default=False)
+
+
+class BondTradeDetails(Base):
+    __tablename__ = 'bond_trade_details'
+    __table_args__ = (
+        CheckConstraint(
+            'clean_price_percent > 0', name='ck_bond_trades_price_positive'
+        ),
+        CheckConstraint(
+            'nominal_at_trade > 0', name='ck_bond_trades_nominal_positive'
+        ),
+        CheckConstraint(
+            'accrued_interest >= 0', name='ck_bond_trades_aci_nonnegative'
+        ),
+    )
+
+    trade_id: Mapped[int] = mapped_column(
+        ForeignKey('trades.id', ondelete='CASCADE'), primary_key=True
+    )
+    clean_price_percent: Mapped[Decimal] = mapped_column(Numeric(14, 6))
+    nominal_at_trade: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    accrued_interest: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+
+
+class BondPayment(Base):
+    __tablename__ = 'bond_payments'
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('coupon', 'redemption')", name='ck_bond_payments_kind'
+        ),
+        CheckConstraint('amount > 0', name='ck_bond_payments_amount_positive'),
+        CheckConstraint(
+            "(kind = 'coupon' AND quantity IS NULL AND lot_size IS NULL) OR "
+            "(kind = 'redemption' AND quantity > 0 AND lot_size > 0)",
+            name='ck_bond_payments_quantity',
+        ),
+        UniqueConstraint('order_key', name='uq_bond_payments_order_key'),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_key: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=operation_order_seq.next_value(),
+        nullable=False,
+    )
+    portfolio_id: Mapped[int] = mapped_column(
+        ForeignKey('portfolios.id'), index=True
+    )
+    asset_id: Mapped[int] = mapped_column(ForeignKey('assets.id'), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    quantity: Mapped[int | None] = mapped_column()
+    lot_size: Mapped[int | None] = mapped_column()
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    comment: Mapped[str | None] = mapped_column(Text)

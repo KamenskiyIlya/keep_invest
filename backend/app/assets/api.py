@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from t_tech.invest.exceptions import RequestError
 
+from ..bonds.models import Bond
 from ..db import get_db_session
 from .models import Asset
 from .schemas import AssetCreate, AssetRead, InstrumentSearchRead
@@ -77,6 +78,13 @@ def get_or_create_asset(
         currency=details.currency,
         lot=details.lot,
     )
+    if details.bond:
+        asset.bond = Bond(
+            nominal=details.bond.nominal,
+            maturity_date=details.bond.maturity_date,
+            amortization_flag=details.bond.amortization_flag,
+            indexed_nominal_flag=details.bond.indexed_nominal_flag,
+        )
     session.add(asset)
 
     try:

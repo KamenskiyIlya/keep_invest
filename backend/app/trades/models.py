@@ -11,7 +11,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base
 from ..operations.ordering import operation_order_seq
@@ -24,6 +24,10 @@ class Trade(Base):
         CheckConstraint(
             'price_per_instrument > 0',
             name='ck_trades_price_per_instrument_positive',
+        ),
+        CheckConstraint(
+            'gross_amount IS NULL OR gross_amount > 0',
+            name='ck_trades_gross_amount_positive',
         ),
         CheckConstraint('lot_size > 0', name='ck_trades_lot_size_positive'),
         CheckConstraint(
@@ -58,12 +62,19 @@ class Trade(Base):
     lot_quantity: Mapped[int] = mapped_column()
     lot_size: Mapped[int] = mapped_column()
     price_per_instrument: Mapped[Decimal] = mapped_column(Numeric(38, 20))
+    gross_amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
     commission: Mapped[Decimal] = mapped_column(
         Numeric(20, 2),
         server_default='0',
     )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     comment: Mapped[str | None] = mapped_column(Text)
+    bond_details = relationship(
+        'BondTradeDetails',
+        uselist=False,
+        lazy='selectin',
+        cascade='all, delete-orphan',
+    )
 
     @property
     def instrument_quantity(self) -> int:
@@ -71,6 +82,8 @@ class Trade(Base):
 
     @property
     def amount_without_commission(self) -> Decimal:
-        return (
-            self.instrument_quantity * self.price_per_instrument
-        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        if self.gross_amount:
+            return self.gross_amount
+        return (self.instrument_quantity * self.price_per_instrument).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP
+        )

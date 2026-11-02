@@ -16,6 +16,8 @@ export type PositionOverview = {
   marketValue: string | null
   unrealizedResult: string | null
   unrealizedResultPercent: string | null
+  quotePercent: string | null
+  accruedInterestPerInstrument: string | null
 }
 
 type PortfolioState = {
@@ -33,6 +35,8 @@ type PortfolioValuation = {
     average_entry_price: string
     unrealized_result: string | null
     unrealized_result_percent: string | null
+    quote_percent: string | null
+    accrued_interest_per_instrument: string | null
   })[]
   prices_unavailable: boolean
 }
@@ -86,6 +90,8 @@ export async function loadPortfolioOverview(
         marketValue: position.market_value,
         unrealizedResult: position.unrealized_result,
         unrealizedResultPercent: position.unrealized_result_percent,
+        quotePercent: position.quote_percent,
+        accruedInterestPerInstrument: position.accrued_interest_per_instrument,
       })),
       totalValue: valuation.total_value,
       investedAmount: valuation.invested_amount,
@@ -110,6 +116,8 @@ export async function loadPortfolioOverview(
           marketValue: null,
           unrealizedResult: null,
           unrealizedResultPercent: null,
+          quotePercent: null,
+          accruedInterestPerInstrument: null,
         })),
         totalValue: null,
         investedAmount: null,

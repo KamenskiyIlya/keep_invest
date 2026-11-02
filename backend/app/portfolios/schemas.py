@@ -37,6 +37,8 @@ class PositionValuationRead(BaseModel):
     average_entry_price: Decimal
     unrealized_result: Decimal | None
     unrealized_result_percent: Decimal | None
+    quote_percent: Decimal | None = None
+    accrued_interest_per_instrument: Decimal | None = None
 
 
 class PortfolioValuationRead(BaseModel):

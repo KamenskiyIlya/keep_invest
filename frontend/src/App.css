@@ -919,7 +919,7 @@
 
 .operation-kind-picker {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -941,6 +941,12 @@
   color: #062014;
   background: var(--accent);
   border-color: var(--accent);
+}
+
+.cash-kind-coupon,
+.cash-kind-redemption {
+  color: #93c5fd;
+  background: rgba(147, 197, 253, 0.12);
 }
 
 .operation-fields-row {

@@ -77,6 +77,14 @@ export function formatSignedPercent(value: string | null): string {
   return `${sign}${integerFormatter.format(absolute / 100n)},${(absolute % 100n).toString().padStart(2, '0')}%`
 }
 
+export function formatQuotePercent(value: string | null): string {
+  if (value === null) return '—'
+  const parts = /^(\d+)(?:\.(\d+))?$/.exec(value)
+  if (!parts) return '—'
+  const fraction = (parts[2] ?? '').replace(/0+$/, '').padEnd(2, '0')
+  return `${integerFormatter.format(BigInt(parts[1]))},${fraction}%`
+}
+
 export function formatProfit(value: bigint | null): string {
   if (value === null) return '—'
   return `${value > 0n ? '+' : ''}${formatMoney(value)}`

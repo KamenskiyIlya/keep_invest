@@ -1,32 +1,44 @@
 import { useEffect, useState } from 'react'
-import { deleteCashOperation, loadCashOperations, type CashOperation } from './api/operations'
+import {
+  deleteBondPayment,
+  deleteCashOperation,
+  loadBondPayments,
+  loadCashOperations,
+  type Asset,
+  type BondPayment,
+  type CashOperation,
+} from './api/operations'
 import { formatOperationDateTime } from './dateTime'
 import { formatMoney, toKopecks } from './money'
 
 type CashOperationsState =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; operations: CashOperation[] }
+  | { status: 'ready'; operations: (CashOperation | BondPayment)[] }
 
 type Props = {
   portfolioId: number
+  assets: Asset[]
   refreshVersion: number
   onDeleted: () => void
 }
 
-export default function CashOperationsList({ portfolioId, refreshVersion, onDeleted }: Props) {
+export default function CashOperationsList({ portfolioId, assets, refreshVersion, onDeleted }: Props) {
   const [state, setState] = useState<CashOperationsState>({ status: 'loading' })
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  async function handleDelete(operation: CashOperation) {
-    const kind = operation.kind === 'deposit' ? 'пополнение' : 'вывод'
+  async function handleDelete(operation: CashOperation | BondPayment) {
+    const kind = operation.kind === 'deposit' ? 'пополнение'
+      : operation.kind === 'withdrawal' ? 'вывод'
+      : operation.kind === 'coupon' ? 'купон' : 'погашение'
     if (!window.confirm(`Удалить ${kind} на ${formatMoney(toKopecks(operation.amount))} от ${formatOperationDateTime(new Date(operation.occurred_at))}?\nЭто действие нельзя отменить.`)) return
 
     setDeleteError(null)
     setDeletingId(operation.id)
     try {
-      await deleteCashOperation(portfolioId, operation.id)
+      if ('asset_id' in operation) await deleteBondPayment(portfolioId, operation.id)
+      else await deleteCashOperation(portfolioId, operation.id)
       onDeleted()
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить денежную операцию.')
@@ -38,9 +50,13 @@ export default function CashOperationsList({ portfolioId, refreshVersion, onDele
   useEffect(() => {
     const controller = new AbortController()
     setState({ status: 'loading' })
-    void loadCashOperations(portfolioId, controller.signal)
-      .then((operations) => {
+    void Promise.all([
+      loadCashOperations(portfolioId, controller.signal),
+      loadBondPayments(portfolioId, controller.signal),
+    ])
+      .then(([cashOperations, bondPayments]) => {
         if (controller.signal.aborted) return
+        const operations = [...cashOperations, ...bondPayments]
         operations.sort((a, b) =>
           Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || b.order_key - a.order_key,
         )
@@ -66,31 +82,37 @@ export default function CashOperationsList({ portfolioId, refreshVersion, onDele
     <div className="trade-list">
       {deleteError && <p className="operation-delete-error" role="alert">{deleteError}</p>}
       {state.operations.map((operation) => {
+        const isBondPayment = 'asset_id' in operation
+        const bond = isBondPayment ? assets.find((asset) => asset.id === operation.asset_id) : null
         const amount = toKopecks(operation.amount)
-        const commission = toKopecks(operation.commission)
+        const commission = isBondPayment ? 0n : toKopecks(operation.commission)
         const balanceChange = amount === null || commission === null
           ? null
-          : operation.kind === 'deposit' ? amount - commission : -(amount + commission)
+          : operation.kind === 'withdrawal' ? -(amount + commission)
+            : isBondPayment ? amount : amount - commission
         return (
-          <article className="operation-row" key={operation.id}>
+          <article className="operation-row" key={`${isBondPayment ? 'bond' : 'cash'}-${operation.id}`}>
             <div className="trade-row cash-row">
               <div className="trade-date">
                 <span>{formatOperationDateTime(new Date(operation.occurred_at))}</span>
                 <strong className={`trade-kind cash-kind-${operation.kind}`}>
-                  {operation.kind === 'deposit' ? 'Пополнение' : 'Вывод'}
+                  {operation.kind === 'deposit' ? 'Пополнение'
+                    : operation.kind === 'withdrawal' ? 'Вывод'
+                      : operation.kind === 'coupon' ? 'Купон' : 'Погашение'}
                 </strong>
+                {bond && <small>{bond.ticker} · {bond.name}</small>}
               </div>
               <div className="trade-metric">
                 <span>Сумма</span>
                 <strong>{formatMoney(amount)}</strong>
               </div>
-              <div className="trade-metric">
+              {!isBondPayment && <div className="trade-metric">
                 <span>Комиссия</span>
                 <strong>{formatMoney(commission)}</strong>
-              </div>
+              </div>}
               <div className="trade-metric">
                 <span>Изменение остатка</span>
-                <strong className={operation.kind === 'deposit' ? 'cash-inflow' : 'cash-outflow'}>
+                <strong className={operation.kind === 'withdrawal' ? 'cash-outflow' : 'cash-inflow'}>
                   {balanceChange !== null && balanceChange > 0n ? '+' : ''}{formatMoney(balanceChange)}
                 </strong>
               </div>
@@ -101,7 +123,9 @@ export default function CashOperationsList({ portfolioId, refreshVersion, onDele
               type="button"
               onClick={() => void handleDelete(operation)}
               disabled={deletingId !== null}
-              aria-label={`Удалить ${operation.kind === 'deposit' ? 'пополнение' : 'вывод'} на ${formatMoney(amount)}`}
+              aria-label={`Удалить ${operation.kind === 'deposit' ? 'пополнение'
+                : operation.kind === 'withdrawal' ? 'вывод'
+                  : operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
             >
               {deletingId === operation.id ? 'Удаляем…' : 'Удалить'}
             </button>
