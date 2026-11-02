@@ -761,6 +761,33 @@
   min-width: 0;
 }
 
+.operation-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.edit-operation-button {
+  padding: 9px 12px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.edit-operation-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.edit-operation-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .delete-operation-button {
   padding: 9px 12px;
   color: #fda4af;
@@ -921,6 +948,10 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+
+.operation-kind-picker-payment {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .operation-kind-picker button {
@@ -1292,6 +1323,10 @@ textarea:focus-visible {
 
   .operation-row {
     grid-template-columns: 1fr;
+  }
+
+  .operation-row-actions {
+    justify-self: end;
   }
 
   .delete-operation-button {

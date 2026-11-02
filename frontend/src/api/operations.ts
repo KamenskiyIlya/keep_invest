@@ -193,6 +193,16 @@ export async function createBondPayment(
   }))
 }
 
+export async function updateBondPayment(
+  portfolioId: number, paymentId: number, input: BondPaymentInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/bond-payments/${paymentId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
 export async function createCashOperation(
   portfolioId: number,
   input: CashOperationInput,

@@ -10,6 +10,7 @@ import {
 } from './api/operations'
 import { formatOperationDateTime } from './dateTime'
 import { formatMoney, toKopecks } from './money'
+import OperationDialog from './OperationDialog'
 
 type CashOperationsState =
   | { status: 'loading' }
@@ -27,6 +28,7 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
   const [state, setState] = useState<CashOperationsState>({ status: 'loading' })
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [editingPayment, setEditingPayment] = useState<BondPayment | null>(null)
 
   async function handleDelete(operation: CashOperation | BondPayment) {
     const kind = operation.kind === 'deposit' ? 'пополнение'
@@ -75,7 +77,7 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
     return <div className="empty-state" role="alert"><p>Не удалось загрузить денежные операции.</p></div>
   }
   if (state.operations.length === 0) {
-    return <div className="empty-state"><p>В этом портфеле пока нет пополнений и выводов.</p></div>
+    return <div className="empty-state"><p>В этом портфеле пока нет денежных операций и выплат.</p></div>
   }
 
   return (
@@ -118,20 +120,47 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
               </div>
               {operation.comment && <p className="trade-comment">{operation.comment}</p>}
             </div>
-            <button
-              className="delete-operation-button"
-              type="button"
-              onClick={() => void handleDelete(operation)}
-              disabled={deletingId !== null}
-              aria-label={`Удалить ${operation.kind === 'deposit' ? 'пополнение'
-                : operation.kind === 'withdrawal' ? 'вывод'
-                  : operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
-            >
-              {deletingId === operation.id ? 'Удаляем…' : 'Удалить'}
-            </button>
+            <div className="operation-row-actions">
+              {isBondPayment && (
+                <button
+                  className="edit-operation-button"
+                  type="button"
+                  onClick={() => setEditingPayment(operation)}
+                  disabled={deletingId !== null}
+                  aria-label={`Изменить ${operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
+                >
+                  Изменить
+                </button>
+              )}
+              <button
+                className="delete-operation-button"
+                type="button"
+                onClick={() => void handleDelete(operation)}
+                disabled={deletingId !== null}
+                aria-label={`Удалить ${operation.kind === 'deposit' ? 'пополнение'
+                  : operation.kind === 'withdrawal' ? 'вывод'
+                    : operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
+              >
+                {deletingId === operation.id ? 'Удаляем…' : 'Удалить'}
+              </button>
+            </div>
           </article>
         )
       })}
+      {editingPayment && (
+        <OperationDialog
+          key={editingPayment.id}
+          portfolioId={portfolioId}
+          assets={assets}
+          positions={null}
+          editingPayment={editingPayment}
+          onClose={() => setEditingPayment(null)}
+          onComplete={() => {
+            setEditingPayment(null)
+            onDeleted()
+          }}
+        />
+      )}
     </div>
   )
 }

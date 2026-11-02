@@ -9,13 +9,17 @@ import {
   createTrade,
   getOrCreateAsset,
   searchInstruments,
+  updateBondPayment,
   type Asset,
+  type BondPayment,
   type InstrumentCandidate,
 } from './api/operations'
 import type { PositionOverview } from './api/portfolios'
 import {
   formatDateInput,
+  formatDateTyping,
   formatTimeInput,
+  formatTimeTyping,
   parseDateInput,
   parseOperationDateTime,
 } from './dateTime'
@@ -82,16 +86,19 @@ type Props = {
   portfolioId: number
   assets: Asset[]
   positions: PositionOverview[] | null
+  editingPayment?: BondPayment
   onClose: () => void
   onComplete: (kind: OperationKind) => void
 }
 
-export default function OperationDialog({ portfolioId, assets, positions, onClose, onComplete }: Props) {
+export default function OperationDialog({ portfolioId, assets, positions, editingPayment, onClose, onComplete }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const datePickerRef = useRef<HTMLDivElement>(null)
   const dateInputRef = useRef<HTMLInputElement>(null)
-  const [initialDateTime] = useState(() => new Date())
-  const [kind, setKind] = useState<OperationKind>('buy')
+  const [initialDateTime] = useState(() =>
+    editingPayment ? new Date(editingPayment.occurred_at) : new Date(),
+  )
+  const [kind, setKind] = useState<OperationKind>(editingPayment?.kind ?? 'buy')
   const [query, setQuery] = useState('')
   const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(null)
   const [selectedBondAsset, setSelectedBondAsset] = useState<Asset | null>(null)
@@ -101,18 +108,20 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(false)
   const [sellAssetId, setSellAssetId] = useState('')
-  const [paymentAssetId, setPaymentAssetId] = useState('')
-  const [quantity, setQuantity] = useState('')
+  const [paymentAssetId, setPaymentAssetId] = useState(
+    editingPayment ? String(editingPayment.asset_id) : '',
+  )
+  const [quantity, setQuantity] = useState(editingPayment?.quantity?.toString() ?? '')
   const [pricePerInstrument, setPricePerInstrument] = useState('')
   const [cleanPricePercent, setCleanPricePercent] = useState('')
   const [totalAmount, setTotalAmount] = useState('')
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(editingPayment?.amount ?? '')
   const [commission, setCommission] = useState('0')
   const [operationDate, setOperationDate] = useState(() => formatDateInput(initialDateTime))
   const [operationTime, setOperationTime] = useState(() => formatTimeInput(initialDateTime))
   const [calendarMonth, setCalendarMonth] = useState(initialDateTime)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState(editingPayment?.comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -258,7 +267,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
     setQuery('')
     setSelectedInstrument(null)
     setSellAssetId('')
-    setPaymentAssetId('')
+    if (!editingPayment) setPaymentAssetId('')
     setSelectedBondAsset(null)
     setBondError(null)
   }
@@ -367,14 +376,19 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
           })
         }
       } else if (kind === 'coupon' || kind === 'redemption') {
-        await createBondPayment(portfolioId, {
+        const paymentInput = {
           asset_id: Number(paymentAssetId),
           kind,
           amount: normalizedDecimal(amount),
           quantity: kind === 'redemption' ? instrumentQuantity : null,
           occurred_at: common.occurred_at,
           comment: common.comment,
-        })
+        }
+        if (editingPayment) {
+          await updateBondPayment(portfolioId, editingPayment.id, paymentInput)
+        } else {
+          await createBondPayment(portfolioId, paymentInput)
+        }
       } else {
         await createCashOperation(portfolioId, {
           ...common,
@@ -402,12 +416,17 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
       }}
     >
       <div className="operation-dialog-header">
-        <h2 id="operation-dialog-title">Добавить операцию</h2>
+        <h2 id="operation-dialog-title">
+          {editingPayment ? 'Изменить выплату' : 'Добавить операцию'}
+        </h2>
         <button className="operation-close" type="button" onClick={onClose} disabled={saving} aria-label="Закрыть">×</button>
       </div>
       <form className="operation-form" onSubmit={(event) => void handleSubmit(event)}>
-        <div className="operation-kind-picker" aria-label="Вид операции">
-          {kinds.map((item) => (
+        <div className={`operation-kind-picker${editingPayment ? ' operation-kind-picker-payment' : ''}`} aria-label="Вид операции">
+          {(editingPayment
+            ? kinds.filter((item) => item.id === 'coupon' || item.id === 'redemption')
+            : kinds
+          ).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -580,7 +599,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
                   value={operationDate}
                   maxLength={10}
                   onChange={(event) => {
-                    const value = event.target.value
+                    const value = formatDateTyping(event.target.value)
                     setOperationDate(value)
                     const parsed = parseDateInput(value)
                     if (parsed) setCalendarMonth(parsed)
@@ -612,7 +631,7 @@ export default function OperationDialog({ portfolioId, assets, positions, onClos
                 inputMode="numeric"
                 placeholder="ЧЧ:ММ"
                 value={operationTime}
-                onChange={(event) => setOperationTime(event.target.value)}
+                onChange={(event) => setOperationTime(formatTimeTyping(event.target.value))}
                 maxLength={5}
                 required
                 disabled={saving}
