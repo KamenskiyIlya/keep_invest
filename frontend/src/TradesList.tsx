@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { deleteTrade, loadTrades, type Asset, type Trade } from './api/operations'
 import { formatOperationDateTime } from './dateTime'
 import { formatInstrumentQuantity, formatMoney, formatPrice, formatQuotePercent, toKopecks } from './money'
+import OperationDialog from './OperationDialog'
 
 type TradeState =
   | { status: 'loading' }
@@ -34,6 +35,7 @@ export default function TradesList({
   const [state, setState] = useState<TradeState>({ status: 'loading' })
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [editingTrade, setEditingTrade] = useState<Trade | null>(null)
 
   async function handleDelete(trade: Trade, ticker: string) {
     const kind = trade.kind === 'buy' ? 'покупку' : 'продажу'
@@ -142,18 +144,43 @@ export default function TradesList({
               </span>
               {trade.comment && <span className="trade-comment">{trade.comment}</span>}
             </button>
-            <button
-              className="delete-operation-button"
-              type="button"
-              onClick={() => void handleDelete(trade, asset?.ticker ?? `Бумага #${trade.asset_id}`)}
-              disabled={deletingId !== null}
-              aria-label={`Удалить сделку ${asset?.ticker ?? `Бумага #${trade.asset_id}`}`}
-            >
-              {deletingId === trade.id ? 'Удаляем…' : 'Удалить'}
-            </button>
+            <div className="operation-row-actions">
+              <button
+                className="edit-operation-button"
+                type="button"
+                onClick={() => setEditingTrade(trade)}
+                disabled={deletingId !== null}
+                aria-label={`Изменить сделку ${asset?.ticker ?? `Бумага #${trade.asset_id}`}`}
+              >
+                Изменить
+              </button>
+              <button
+                className="delete-operation-button"
+                type="button"
+                onClick={() => void handleDelete(trade, asset?.ticker ?? `Бумага #${trade.asset_id}`)}
+                disabled={deletingId !== null}
+                aria-label={`Удалить сделку ${asset?.ticker ?? `Бумага #${trade.asset_id}`}`}
+              >
+                {deletingId === trade.id ? 'Удаляем…' : 'Удалить'}
+              </button>
+            </div>
           </article>
         )
       })}
+      {editingTrade && (
+        <OperationDialog
+          key={editingTrade.id}
+          portfolioId={portfolioId}
+          assets={assets}
+          positions={null}
+          editingTrade={editingTrade}
+          onClose={() => setEditingTrade(null)}
+          onComplete={() => {
+            setEditingTrade(null)
+            onDeleted()
+          }}
+        />
+      )}
       {assetsError && <p className="portfolio-detail-note">Не удалось загрузить названия бумаг.</p>}
     </div>
   )

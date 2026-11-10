@@ -74,16 +74,9 @@ def validate_bond_payment(
     return asset
 
 
-@router.post('/bond-trades', response_model=TradeRead, status_code=201)
-def create_bond_trade(
-    portfolio_id: int, body: BondTradeCreate, session: session_depends
-) -> Trade:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
-    if not portfolio:
-        raise HTTPException(status_code=404, detail='Портфель не найден')
-
+def bond_trade_values(
+    session: Session, body: BondTradeCreate
+) -> tuple[Asset, Decimal, Decimal, Decimal]:
     asset = session.get(Asset, body.asset_id)
     if not asset or asset.kind != 'bond' or not asset.bond:
         raise HTTPException(status_code=422, detail='Облигация не найдена')
@@ -114,6 +107,20 @@ def create_bond_trade(
             status_code=422,
             detail='Итог сделки меньше чистой цены облигаций с учётом комиссии',
         )
+    return asset, gross_amount, accrued_interest, asset.bond.nominal
+
+
+@router.post('/bond-trades', response_model=TradeRead, status_code=201)
+def create_bond_trade(
+    portfolio_id: int, body: BondTradeCreate, session: session_depends
+) -> Trade:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if not portfolio:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    asset, gross_amount, accrued_interest, nominal = bond_trade_values(session, body)
 
     trade = Trade(
         portfolio_id=portfolio_id,
@@ -121,21 +128,65 @@ def create_bond_trade(
         kind=body.kind,
         lot_quantity=body.instrument_quantity // asset.lot,
         lot_size=asset.lot,
-        price_per_instrument=asset.bond.nominal
-        * body.clean_price_percent
-        / 100,
+        price_per_instrument=nominal * body.clean_price_percent / 100,
         gross_amount=gross_amount,
         commission=body.commission,
         occurred_at=body.occurred_at,
         comment=body.comment,
         bond_details=BondTradeDetails(
             clean_price_percent=body.clean_price_percent,
-            nominal_at_trade=asset.bond.nominal,
+            nominal_at_trade=nominal,
             accrued_interest=accrued_interest,
         ),
     )
     session.add(trade)
     session.flush()
+    check_portfolio_history(session, portfolio_id)
+    session.commit()
+    session.refresh(trade)
+    return trade
+
+
+@router.put('/bond-trades/{trade_id}', response_model=TradeRead)
+def update_bond_trade(
+    portfolio_id: int,
+    trade_id: int,
+    body: BondTradeCreate,
+    session: session_depends,
+) -> Trade:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if not portfolio:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    trade = session.scalar(
+        select(Trade).where(
+            Trade.id == trade_id,
+            Trade.portfolio_id == portfolio_id,
+        )
+    )
+    if not trade:
+        raise HTTPException(status_code=404, detail='Сделка не найдена')
+    if trade.bond_details is None:
+        raise HTTPException(status_code=422, detail='Это не сделка с облигацией')
+
+    asset, gross_amount, accrued_interest, nominal = bond_trade_values(session, body)
+    trade.asset_id = asset.id
+    trade.kind = body.kind
+    trade.lot_quantity = body.instrument_quantity // asset.lot
+    trade.lot_size = asset.lot
+    trade.price_per_instrument = nominal * body.clean_price_percent / 100
+    trade.gross_amount = gross_amount
+    trade.commission = body.commission
+    trade.occurred_at = body.occurred_at
+    trade.comment = body.comment
+    trade.bond_details.clean_price_percent = body.clean_price_percent
+    trade.bond_details.nominal_at_trade = nominal
+    trade.bond_details.accrued_interest = accrued_interest
+
+    session.flush()
+    session.expire(trade, ['occurred_at'])
     check_portfolio_history(session, portfolio_id)
     session.commit()
     session.refresh(trade)

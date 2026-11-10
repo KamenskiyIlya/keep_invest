@@ -10,9 +10,14 @@ import {
   getOrCreateAsset,
   searchInstruments,
   updateBondPayment,
+  updateBondTrade,
+  updateCashOperation,
+  updateTrade,
   type Asset,
   type BondPayment,
+  type CashOperation,
   type InstrumentCandidate,
+  type Trade,
 } from './api/operations'
 import type { PositionOverview } from './api/portfolios'
 import {
@@ -82,46 +87,76 @@ function bondBreakdown(
   return { clean, accrued }
 }
 
+function moneyInput(value: bigint | null): string {
+  if (value === null) return ''
+  return `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`
+}
+
+function instrumentFromAsset(asset: Asset | undefined): InstrumentOption | null {
+  if (!asset) return null
+  return {
+    uid: asset.instrument_uid,
+    assetId: asset.id,
+    ticker: asset.ticker,
+    name: asset.name,
+    lot: asset.lot,
+    isin: asset.isin,
+    classCode: asset.class_code,
+    kind: asset.kind,
+  }
+}
+
 type Props = {
   portfolioId: number
   assets: Asset[]
   positions: PositionOverview[] | null
   editingPayment?: BondPayment
+  editingTrade?: Trade
+  editingCashOperation?: CashOperation
   onClose: () => void
   onComplete: (kind: OperationKind) => void
 }
 
-export default function OperationDialog({ portfolioId, assets, positions, editingPayment, onClose, onComplete }: Props) {
+export default function OperationDialog({ portfolioId, assets, positions, editingPayment, editingTrade, editingCashOperation, onClose, onComplete }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const datePickerRef = useRef<HTMLDivElement>(null)
   const dateInputRef = useRef<HTMLInputElement>(null)
+  const tradeAsset = editingTrade ? assets.find((asset) => asset.id === editingTrade.asset_id) : undefined
+  const originalTradeIsBond = editingTrade?.bond_details != null
+  const initialInstrument = instrumentFromAsset(tradeAsset)
+  const tradeGross = editingTrade ? toKopecks(editingTrade.amount_without_commission) : null
+  const tradeCommission = editingTrade ? toKopecks(editingTrade.commission) : null
   const [initialDateTime] = useState(() =>
-    editingPayment ? new Date(editingPayment.occurred_at) : new Date(),
+    new Date(editingPayment?.occurred_at ?? editingTrade?.occurred_at ?? editingCashOperation?.occurred_at ?? Date.now()),
   )
-  const [kind, setKind] = useState<OperationKind>(editingPayment?.kind ?? 'buy')
-  const [query, setQuery] = useState('')
-  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(null)
-  const [selectedBondAsset, setSelectedBondAsset] = useState<Asset | null>(null)
+  const [kind, setKind] = useState<OperationKind>(editingPayment?.kind ?? editingTrade?.kind ?? editingCashOperation?.kind ?? 'buy')
+  const [query, setQuery] = useState(initialInstrument ? `${initialInstrument.ticker} — ${initialInstrument.name}` : '')
+  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentOption | null>(initialInstrument)
+  const [selectedBondAsset, setSelectedBondAsset] = useState<Asset | null>(tradeAsset?.bond ? tradeAsset : null)
   const [bondLoading, setBondLoading] = useState(false)
   const [bondError, setBondError] = useState<string | null>(null)
   const [remoteMatches, setRemoteMatches] = useState<InstrumentCandidate[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(false)
-  const [sellAssetId, setSellAssetId] = useState('')
+  const [sellAssetId, setSellAssetId] = useState(editingTrade ? String(editingTrade.asset_id) : '')
   const [paymentAssetId, setPaymentAssetId] = useState(
     editingPayment ? String(editingPayment.asset_id) : '',
   )
-  const [quantity, setQuantity] = useState(editingPayment?.quantity?.toString() ?? '')
-  const [pricePerInstrument, setPricePerInstrument] = useState('')
-  const [cleanPricePercent, setCleanPricePercent] = useState('')
-  const [totalAmount, setTotalAmount] = useState('')
-  const [amount, setAmount] = useState(editingPayment?.amount ?? '')
-  const [commission, setCommission] = useState('0')
+  const [quantity, setQuantity] = useState(editingPayment?.quantity?.toString() ?? editingTrade?.instrument_quantity.toString() ?? '')
+  const [pricePerInstrument, setPricePerInstrument] = useState(editingTrade?.bond_details ? '' : editingTrade?.price_per_instrument ?? '')
+  const [cleanPricePercent, setCleanPricePercent] = useState(editingTrade?.bond_details?.clean_price_percent ?? '')
+  const [totalAmount, setTotalAmount] = useState(
+    tradeGross !== null && tradeCommission !== null && editingTrade?.bond_details
+      ? moneyInput(editingTrade.kind === 'buy' ? tradeGross + tradeCommission : tradeGross - tradeCommission)
+      : '',
+  )
+  const [amount, setAmount] = useState(editingPayment?.amount ?? editingCashOperation?.amount ?? '')
+  const [commission, setCommission] = useState(editingTrade?.commission ?? editingCashOperation?.commission ?? '0')
   const [operationDate, setOperationDate] = useState(() => formatDateInput(initialDateTime))
   const [operationTime, setOperationTime] = useState(() => formatTimeInput(initialDateTime))
   const [calendarMonth, setCalendarMonth] = useState(initialDateTime)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const [comment, setComment] = useState(editingPayment?.comment ?? '')
+  const [comment, setComment] = useState(editingPayment?.comment ?? editingTrade?.comment ?? editingCashOperation?.comment ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -233,12 +268,17 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
       kind: candidate.kind,
     })
   }
-  const options = Array.from(optionsByUid.values())
+  const options = Array.from(optionsByUid.values()).filter((option) =>
+    !editingTrade || (option.kind === 'bond') === originalTradeIsBond,
+  )
   const mainOptions = options.filter((option) => isMainTradingMode(option.classCode))
   const otherOptions = options.filter((option) => !isMainTradingMode(option.classCode))
   const ownedAssets = assets.filter((asset) =>
     positions?.some((position) => position.assetId === asset.id),
   )
+  const sellableAssets = editingTrade
+    ? assets.filter((asset) => (asset.kind === 'bond') === originalTradeIsBond)
+    : ownedAssets
   const bondAssets = assets.filter((asset) => asset.kind === 'bond')
   const isTrade = kind === 'buy' || kind === 'sell'
   const selectedAsset = kind === 'buy'
@@ -264,9 +304,11 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   function changeKind(nextKind: OperationKind) {
     setKind(nextKind)
     setError(null)
-    setQuery('')
-    setSelectedInstrument(null)
-    setSellAssetId('')
+    if (!editingTrade) {
+      setQuery('')
+      setSelectedInstrument(null)
+      setSellAssetId('')
+    }
     if (!editingPayment) setPaymentAssetId('')
     setSelectedBondAsset(null)
     setBondError(null)
@@ -274,6 +316,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
 
   function selectInstrument(instrument: InstrumentOption) {
     setSelectedInstrument(instrument)
+    if (editingTrade) setSellAssetId(instrument.assetId ? String(instrument.assetId) : '')
     setQuery(`${instrument.ticker} — ${instrument.name}`)
     setRemoteMatches([])
     setError(null)
@@ -323,6 +366,10 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
       setError('Выберите бумагу из портфеля.')
       return
     }
+    if (editingTrade && isTrade && isBondTrade !== originalTradeIsBond) {
+      setError('При редактировании нельзя заменить облигацию на акцию или фонд и наоборот.')
+      return
+    }
     if ((kind === 'coupon' || kind === 'redemption') && !paymentAssetId) {
       setError('Выберите облигацию.')
       return
@@ -358,22 +405,26 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
           ? selectedInstrument!.assetId ?? selectedBondAsset?.id ?? (await getOrCreateAsset(selectedInstrument!.uid)).id
           : Number(sellAssetId)
         if (isBondTrade) {
-          await createBondTrade(portfolioId, {
+          const tradeInput = {
             ...common,
             asset_id: assetId,
             kind,
             instrument_quantity: instrumentQuantity,
             clean_price_percent: normalizedDecimal(cleanPricePercent),
             total_amount: normalizedDecimal(totalAmount),
-          })
+          }
+          if (editingTrade) await updateBondTrade(portfolioId, editingTrade.id, tradeInput)
+          else await createBondTrade(portfolioId, tradeInput)
         } else {
-          await createTrade(portfolioId, {
+          const tradeInput = {
             ...common,
             asset_id: assetId,
             kind,
             instrument_quantity: instrumentQuantity,
             price_per_instrument: normalizedDecimal(pricePerInstrument),
-          })
+          }
+          if (editingTrade) await updateTrade(portfolioId, editingTrade.id, tradeInput)
+          else await createTrade(portfolioId, tradeInput)
         }
       } else if (kind === 'coupon' || kind === 'redemption') {
         const paymentInput = {
@@ -390,11 +441,13 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
           await createBondPayment(portfolioId, paymentInput)
         }
       } else {
-        await createCashOperation(portfolioId, {
+        const cashInput = {
           ...common,
           kind,
           amount: normalizedDecimal(amount),
-        })
+        }
+        if (editingCashOperation) await updateCashOperation(portfolioId, editingCashOperation.id, cashInput)
+        else await createCashOperation(portfolioId, cashInput)
       }
       onComplete(kind)
     } catch (caught) {
@@ -417,15 +470,17 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
     >
       <div className="operation-dialog-header">
         <h2 id="operation-dialog-title">
-          {editingPayment ? 'Изменить выплату' : 'Добавить операцию'}
+          {editingPayment ? 'Изменить выплату' : editingTrade ? 'Изменить сделку' : editingCashOperation ? 'Изменить денежную операцию' : 'Добавить операцию'}
         </h2>
         <button className="operation-close" type="button" onClick={onClose} disabled={saving} aria-label="Закрыть">×</button>
       </div>
       <form className="operation-form" onSubmit={(event) => void handleSubmit(event)}>
-        <div className={`operation-kind-picker${editingPayment ? ' operation-kind-picker-payment' : ''}`} aria-label="Вид операции">
+        <div className={`operation-kind-picker${editingPayment || editingTrade || editingCashOperation ? ' operation-kind-picker-payment' : ''}`} aria-label="Вид операции">
           {(editingPayment
             ? kinds.filter((item) => item.id === 'coupon' || item.id === 'redemption')
-            : kinds
+            : editingTrade ? kinds.filter((item) => item.id === 'buy' || item.id === 'sell')
+              : editingCashOperation ? kinds.filter((item) => item.id === 'deposit' || item.id === 'withdrawal')
+                : kinds
           ).map((item) => (
             <button
               key={item.id}
@@ -497,17 +552,26 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
         {kind === 'sell' && (
           <div className="operation-field">
             <label htmlFor="operation-sell-asset">Бумага</label>
-            <select id="operation-sell-asset" value={sellAssetId} onChange={(event) => setSellAssetId(event.target.value)} required disabled={saving}>
+            <select id="operation-sell-asset" value={sellAssetId} onChange={(event) => {
+              const assetId = event.target.value
+              setSellAssetId(assetId)
+              if (editingTrade) {
+                const instrument = instrumentFromAsset(assets.find((asset) => asset.id === Number(assetId)))
+                setSelectedInstrument(instrument)
+                setQuery(instrument ? `${instrument.ticker} — ${instrument.name}` : '')
+              }
+            }} required disabled={saving}>
               <option value="">Выберите бумагу из портфеля</option>
-              {ownedAssets.map((asset) => (
+              {sellableAssets.map((asset) => (
                 <option key={asset.id} value={asset.id}>
                   {asset.ticker} — {asset.name} · {tradingModeLabel(asset.class_code)}
                   {asset.isin && ` · ISIN ${asset.isin}`}
                 </option>
               ))}
             </select>
-            {ownedAssets.length === 0 && (
-              <small>{positions === null ? 'Загружаем позиции портфеля…' : 'В портфеле нет бумаг для продажи.'}</small>
+            {sellableAssets.length === 0 && (
+              <small>{editingTrade ? 'Нет подходящих бумаг для этой сделки.'
+                : positions === null ? 'Загружаем позиции портфеля…' : 'В портфеле нет бумаг для продажи.'}</small>
             )}
           </div>
         )}
@@ -671,7 +735,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="operation-form-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>Отмена</button>
-          <button className="primary-button" type="submit" disabled={saving || bondLoading || (kind === 'sell' && ownedAssets.length === 0)}>
+          <button className="primary-button" type="submit" disabled={saving || bondLoading || (kind === 'sell' && sellableAssets.length === 0)}>
             {saving ? 'Сохраняем…' : 'Сохранить'}
           </button>
         </div>

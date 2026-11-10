@@ -28,7 +28,7 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
   const [state, setState] = useState<CashOperationsState>({ status: 'loading' })
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [editingPayment, setEditingPayment] = useState<BondPayment | null>(null)
+  const [editingOperation, setEditingOperation] = useState<CashOperation | BondPayment | null>(null)
 
   async function handleDelete(operation: CashOperation | BondPayment) {
     const kind = operation.kind === 'deposit' ? 'пополнение'
@@ -121,17 +121,17 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
               {operation.comment && <p className="trade-comment">{operation.comment}</p>}
             </div>
             <div className="operation-row-actions">
-              {isBondPayment && (
-                <button
-                  className="edit-operation-button"
-                  type="button"
-                  onClick={() => setEditingPayment(operation)}
-                  disabled={deletingId !== null}
-                  aria-label={`Изменить ${operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
-                >
-                  Изменить
-                </button>
-              )}
+              <button
+                className="edit-operation-button"
+                type="button"
+                onClick={() => setEditingOperation(operation)}
+                disabled={deletingId !== null}
+                aria-label={`Изменить ${operation.kind === 'deposit' ? 'пополнение'
+                  : operation.kind === 'withdrawal' ? 'вывод'
+                    : operation.kind === 'coupon' ? 'купон' : 'погашение'} на ${formatMoney(amount)}`}
+              >
+                Изменить
+              </button>
               <button
                 className="delete-operation-button"
                 type="button"
@@ -147,16 +147,17 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
           </article>
         )
       })}
-      {editingPayment && (
+      {editingOperation && (
         <OperationDialog
-          key={editingPayment.id}
+          key={`${'asset_id' in editingOperation ? 'bond' : 'cash'}-${editingOperation.id}`}
           portfolioId={portfolioId}
           assets={assets}
           positions={null}
-          editingPayment={editingPayment}
-          onClose={() => setEditingPayment(null)}
+          editingPayment={'asset_id' in editingOperation ? editingOperation : undefined}
+          editingCashOperation={'asset_id' in editingOperation ? undefined : editingOperation}
+          onClose={() => setEditingOperation(null)}
           onComplete={() => {
-            setEditingPayment(null)
+            setEditingOperation(null)
             onDeleted()
           }}
         />

@@ -173,11 +173,29 @@ export async function createTrade(portfolioId: number, input: TradeInput): Promi
   }))
 }
 
+export async function updateTrade(portfolioId: number, tradeId: number, input: TradeInput): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/trades/${tradeId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
 export async function createBondTrade(
   portfolioId: number, input: BondTradeInput,
 ): Promise<void> {
   await readJson(await fetch(`/api/portfolios/${portfolioId}/bond-trades`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
+export async function updateBondTrade(
+  portfolioId: number, tradeId: number, input: BondTradeInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/bond-trades/${tradeId}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   }))
@@ -209,6 +227,16 @@ export async function createCashOperation(
 ): Promise<void> {
   await readJson(await fetch(`/api/portfolios/${portfolioId}/cash-operations`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
+export async function updateCashOperation(
+  portfolioId: number, operationId: number, input: CashOperationInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/cash-operations/${operationId}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   }))

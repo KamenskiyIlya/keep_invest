@@ -120,3 +120,44 @@ def delete_cash_operation(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
     session.commit()
+
+
+@router.put('/cash-operations/{operation_id}', response_model=CashOperationRead)
+def update_cash_operation(
+    portfolio_id: int,
+    operation_id: int,
+    body: CashOperationCreate,
+    session: session_depends,
+) -> CashOperation:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if not portfolio:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    operation = session.scalar(
+        select(CashOperation).where(
+            CashOperation.id == operation_id,
+            CashOperation.portfolio_id == portfolio_id,
+        )
+    )
+    if not operation:
+        raise HTTPException(status_code=404, detail='Денежная операция не найдена')
+
+    operation.kind = body.kind
+    operation.amount = body.amount
+    operation.commission = body.commission
+    operation.occurred_at = body.occurred_at
+    operation.comment = body.comment
+    session.flush()
+    session.expire(operation, ['occurred_at'])
+
+    try:
+        calculate_portfolio_state(load_portfolio_operations(session, portfolio_id))
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    session.commit()
+    session.refresh(operation)
+    return operation
