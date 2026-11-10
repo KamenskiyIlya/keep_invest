@@ -52,6 +52,20 @@ def create_portfolio(
     return portfolio
 
 
+@router.patch('/portfolios/{portfolio_id}', response_model=PortfolioRead)
+def rename_portfolio(
+    portfolio_id: int, data: PortfolioCreate, session: session_depends
+) -> Portfolio:
+    portfolio = session.get(Portfolio, portfolio_id)
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+
+    portfolio.name = data.name
+    session.commit()
+    session.refresh(portfolio)
+    return portfolio
+
+
 @router.delete('/portfolios/{portfolio_id}', status_code=204)
 def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
     portfolio = session.scalar(

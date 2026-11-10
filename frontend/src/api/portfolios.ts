@@ -150,6 +150,18 @@ export async function createPortfolio(name: string): Promise<Portfolio> {
   return (await response.json()) as Portfolio
 }
 
+export async function renamePortfolio(portfolioId: number, name: string): Promise<Portfolio> {
+  const response = await fetch(`/api/portfolios/${portfolioId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  if (!response.ok) {
+    throw new Error(`Не удалось переименовать портфель: ${response.status}`)
+  }
+  return (await response.json()) as Portfolio
+}
+
 export async function deletePortfolio(portfolioId: number): Promise<void> {
   const response = await fetch(`/api/portfolios/${portfolioId}`, { method: 'DELETE' })
   if (!response.ok) {

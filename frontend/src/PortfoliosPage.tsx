@@ -8,6 +8,7 @@ import {
   deletePortfolio,
   loadPortfolioOverview,
   loadPortfolios,
+  renamePortfolio,
   type Portfolio,
   type PortfolioOverview,
 } from './api/portfolios'
@@ -61,6 +62,10 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
   const [newPortfolioName, setNewPortfolioName] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameName, setRenameName] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
   const [deletingPortfolio, setDeletingPortfolio] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -83,6 +88,8 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
 
   useEffect(() => {
     setSelectedAsset(null)
+    setRenameOpen(false)
+    setRenameError(null)
   }, [selectedId])
 
   useEffect(() => {
@@ -196,6 +203,35 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
     }
   }
 
+  async function handleRenamePortfolio(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedPortfolio) return
+    const name = renameName.trim()
+    if (!name) {
+      setRenameError('Введите название портфеля.')
+      return
+    }
+    if (name === selectedPortfolio.name) {
+      setRenameOpen(false)
+      return
+    }
+
+    setRenaming(true)
+    setRenameError(null)
+    try {
+      const updated = await renamePortfolio(selectedPortfolio.id, name)
+      setListState({
+        status: 'ready',
+        portfolios: portfolios.map((portfolio) => portfolio.id === updated.id ? updated : portfolio),
+      })
+      setRenameOpen(false)
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : 'Не удалось переименовать портфель.')
+    } finally {
+      setRenaming(false)
+    }
+  }
+
   return (
     <>
       {listState.status === 'loading' && (
@@ -266,6 +302,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
               onClick={() => {
                 setCreateOpen((open) => !open)
                 setCreateError(null)
+                setRenameOpen(false)
               }}
               disabled={creating}
             >
@@ -307,19 +344,61 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
       {selectedPortfolio && (
         <>
           <div className="portfolio-action-bar">
-            <button
-              className="delete-portfolio-button"
-              type="button"
-              onClick={() => void handleDeletePortfolio(selectedPortfolio)}
-              disabled={deletingPortfolio}
-            >
-              {deletingPortfolio ? 'Удаляем…' : 'Удалить портфель'}
-            </button>
+            <div className="portfolio-manage-actions">
+              <button
+                className="rename-portfolio-button"
+                type="button"
+                title="Изменить название портфеля"
+                aria-label="Изменить название портфеля"
+                aria-expanded={renameOpen}
+                aria-controls="portfolio-rename-form"
+                onClick={() => {
+                  setRenameOpen((open) => !open)
+                  setRenameName(selectedPortfolio.name)
+                  setRenameError(null)
+                  setCreateOpen(false)
+                }}
+                disabled={renaming || deletingPortfolio}
+              >
+                Редактировать портфель
+              </button>
+              <button
+                className="delete-portfolio-button"
+                type="button"
+                onClick={() => void handleDeletePortfolio(selectedPortfolio)}
+                disabled={deletingPortfolio || renaming}
+              >
+                {deletingPortfolio ? 'Удаляем…' : 'Удалить портфель'}
+              </button>
+            </div>
             <button className="add-operation-button" type="button" onClick={() => setDialogOpen(true)}>
               <span aria-hidden="true">+</span>
               Добавить операцию
             </button>
           </div>
+          {renameOpen && (
+            <form id="portfolio-rename-form" className="portfolio-create-form" onSubmit={(event) => void handleRenamePortfolio(event)}>
+              <label htmlFor="portfolio-rename-name">Новое название портфеля</label>
+              <div className="portfolio-create-fields">
+                <input
+                  id="portfolio-rename-name"
+                  autoFocus
+                  value={renameName}
+                  onChange={(event) => setRenameName(event.target.value)}
+                  maxLength={100}
+                  required
+                  disabled={renaming}
+                />
+                <button className="primary-button" type="submit" disabled={renaming}>
+                  {renaming ? 'Сохраняем…' : 'Сохранить'}
+                </button>
+                <button className="secondary-button" type="button" onClick={() => setRenameOpen(false)} disabled={renaming}>
+                  Отмена
+                </button>
+              </div>
+              {renameError && <p className="form-error" role="alert">{renameError}</p>}
+            </form>
+          )}
           {deleteError && <p className="operation-delete-error" role="alert">{deleteError}</p>}
 
           <section className="panel portfolio-detail">

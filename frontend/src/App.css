@@ -577,12 +577,42 @@
   gap: 12px;
 }
 
-.portfolio-action-bar > button {
+.portfolio-manage-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.portfolio-action-bar > button,
+.portfolio-manage-actions > button {
   width: 240px;
   min-height: 48px;
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
+}
+
+.rename-portfolio-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.rename-portfolio-button:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.rename-portfolio-button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .delete-portfolio-button {
@@ -1245,6 +1275,31 @@ textarea:focus-visible {
   }
 }
 
+@media (max-width: 1120px) {
+  .portfolio-action-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .portfolio-action-bar > button {
+    width: 100%;
+  }
+
+  .portfolio-manage-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portfolio-manage-actions > button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .add-operation-button {
+    justify-content: center;
+  }
+}
+
 @media (max-width: 700px) {
   .workspace-header,
   .panel-header {
@@ -1292,17 +1347,9 @@ textarea:focus-visible {
     font-size: 14px;
   }
 
-  .portfolio-action-bar {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .portfolio-action-bar > button {
-    width: 100%;
-  }
-
-  .add-operation-button {
-    justify-content: center;
+  .portfolio-manage-actions > button {
+    padding: 0 8px;
+    white-space: normal;
   }
 
   .asset-list-row {
