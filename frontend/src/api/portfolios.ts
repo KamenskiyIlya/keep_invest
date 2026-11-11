@@ -20,6 +20,7 @@ export type PositionOverview = {
   totalResultPercent: string | null
   paidCoupons: string
   paidRedemptions: string
+  paidDividends: string
   quotePercent: string | null
   accruedInterestPerInstrument: string | null
 }
@@ -30,6 +31,7 @@ export type ClosedPositionOverview = {
   totalResultPercent: string | null
   paidCoupons: string
   paidRedemptions: string
+  paidDividends: string
 }
 
 type PortfolioState = {
@@ -51,6 +53,7 @@ type PortfolioValuation = {
     total_result_percent: string | null
     paid_coupons: string
     paid_redemptions: string
+    paid_dividends: string
     quote_percent: string | null
     accrued_interest_per_instrument: string | null
   })[]
@@ -60,6 +63,7 @@ type PortfolioValuation = {
     total_result_percent: string | null
     paid_coupons: string
     paid_redemptions: string
+    paid_dividends: string
   }[]
   prices_unavailable: boolean
 }
@@ -118,6 +122,7 @@ export async function loadPortfolioOverview(
         totalResultPercent: position.total_result_percent,
         paidCoupons: position.paid_coupons,
         paidRedemptions: position.paid_redemptions,
+        paidDividends: position.paid_dividends,
         quotePercent: position.quote_percent,
         accruedInterestPerInstrument: position.accrued_interest_per_instrument,
       })),
@@ -127,6 +132,7 @@ export async function loadPortfolioOverview(
         totalResultPercent: position.total_result_percent,
         paidCoupons: position.paid_coupons,
         paidRedemptions: position.paid_redemptions,
+        paidDividends: position.paid_dividends,
       })),
       totalValue: valuation.total_value,
       investedAmount: valuation.invested_amount,
@@ -155,6 +161,7 @@ export async function loadPortfolioOverview(
           totalResultPercent: null,
           paidCoupons: '0',
           paidRedemptions: '0',
+          paidDividends: '0',
           quotePercent: null,
           accruedInterestPerInstrument: null,
         })),

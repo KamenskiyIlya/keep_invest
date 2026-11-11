@@ -991,6 +991,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.operation-kind-column {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
 .operation-kind-picker button {
   min-width: 0;
   min-height: 38px;
@@ -1012,7 +1019,8 @@
 }
 
 .cash-kind-coupon,
-.cash-kind-redemption {
+.cash-kind-redemption,
+.cash-kind-dividend {
   color: #93c5fd;
   background: rgba(147, 197, 253, 0.12);
 }
@@ -1414,8 +1422,10 @@ textarea:focus-visible {
     --rdp-day_button-width: 30px;
   }
 
-  .operation-kind-picker {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .operation-kind-picker button {
+    font-size: 12px;
+    padding: 0 3px;
+    overflow-wrap: anywhere;
   }
 
   .operation-fields-row {

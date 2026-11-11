@@ -59,6 +59,17 @@ export type BondPayment = {
   comment: string | null
 }
 
+export type DividendPayment = {
+  id: number
+  order_key: number
+  portfolio_id: number
+  asset_id: number
+  kind: 'dividend'
+  amount: string
+  occurred_at: string
+  comment: string | null
+}
+
 export type CashOperation = {
   id: number
   order_key: number
@@ -108,6 +119,13 @@ type BondPaymentInput = {
   comment: string | null
 }
 
+type DividendPaymentInput = {
+  asset_id: number
+  amount: string
+  occurred_at: string
+  comment: string | null
+}
+
 async function requireOk(response: Response): Promise<void> {
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null
@@ -145,6 +163,14 @@ export async function loadBondPayments(
 ): Promise<BondPayment[]> {
   return readJson<BondPayment[]>(
     await fetch(`/api/portfolios/${portfolioId}/bond-payments`, { signal }),
+  )
+}
+
+export async function loadDividends(
+  portfolioId: number, signal?: AbortSignal,
+): Promise<DividendPayment[]> {
+  return readJson<DividendPayment[]>(
+    await fetch(`/api/portfolios/${portfolioId}/dividends`, { signal }),
   )
 }
 
@@ -221,6 +247,26 @@ export async function updateBondPayment(
   }))
 }
 
+export async function createDividend(
+  portfolioId: number, input: DividendPaymentInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/dividends`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
+export async function updateDividend(
+  portfolioId: number, paymentId: number, input: DividendPaymentInput,
+): Promise<void> {
+  await readJson(await fetch(`/api/portfolios/${portfolioId}/dividends/${paymentId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }))
+}
+
 export async function createCashOperation(
   portfolioId: number,
   input: CashOperationInput,
@@ -256,6 +302,12 @@ export async function deleteCashOperation(portfolioId: number, operationId: numb
 
 export async function deleteBondPayment(portfolioId: number, paymentId: number): Promise<void> {
   await requireOk(await fetch(`/api/portfolios/${portfolioId}/bond-payments/${paymentId}`, {
+    method: 'DELETE',
+  }))
+}
+
+export async function deleteDividend(portfolioId: number, paymentId: number): Promise<void> {
+  await requireOk(await fetch(`/api/portfolios/${portfolioId}/dividends/${paymentId}`, {
     method: 'DELETE',
   }))
 }

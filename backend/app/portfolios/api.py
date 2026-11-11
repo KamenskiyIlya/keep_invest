@@ -9,6 +9,7 @@ from ..assets.models import Asset
 from ..bonds.models import BondPayment
 from ..cash_operations.models import CashOperation
 from ..db import get_db_session
+from ..dividends.models import DividendPayment
 from ..operations.service import (
     calculate_invested_amount,
     calculate_portfolio_state,
@@ -75,7 +76,14 @@ def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     session.execute(delete(Trade).where(Trade.portfolio_id == portfolio_id))
-    session.execute(delete(BondPayment).where(BondPayment.portfolio_id == portfolio_id))
+    session.execute(
+        delete(BondPayment).where(BondPayment.portfolio_id == portfolio_id)
+    )
+    session.execute(
+        delete(DividendPayment).where(
+            DividendPayment.portfolio_id == portfolio_id
+        )
+    )
     session.execute(
         delete(CashOperation).where(CashOperation.portfolio_id == portfolio_id)
     )

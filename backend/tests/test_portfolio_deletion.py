@@ -5,6 +5,7 @@ import pytest
 from app.assets.models import Asset
 from app.cash_operations.models import CashOperation
 from app.db import Base
+from app.dividends.models import DividendPayment
 from app.portfolios.api import delete_portfolio
 from app.portfolios.models import Portfolio
 from app.trades.models import Trade
@@ -86,6 +87,20 @@ def test_delete_portfolio_removes_only_its_operations() -> None:
                     commission=Decimal(0),
                     occurred_at=occurred_at,
                 ),
+                DividendPayment(
+                    portfolio_id=1,
+                    asset_id=1,
+                    order_key=5,
+                    amount=Decimal(10),
+                    occurred_at=occurred_at,
+                ),
+                DividendPayment(
+                    portfolio_id=2,
+                    asset_id=1,
+                    order_key=6,
+                    amount=Decimal(20),
+                    occurred_at=occurred_at,
+                ),
             ]
         )
         session.commit()
@@ -99,6 +114,7 @@ def test_delete_portfolio_removes_only_its_operations() -> None:
         assert session.scalars(select(Portfolio.id)).all() == [2]
         assert session.scalars(select(CashOperation.portfolio_id)).all() == [2]
         assert session.scalars(select(Trade.portfolio_id)).all() == [2]
+        assert session.scalars(select(DividendPayment.portfolio_id)).all() == [2]
         assert session.scalars(select(Asset.id)).all() == [1]
 
     engine.dispose()

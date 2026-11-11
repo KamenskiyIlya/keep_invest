@@ -514,6 +514,9 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                             <small>Изменение стоимости: {formatProfit(toKopecks(position.unrealizedResult))}</small>
                           )}
                           {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
+                          {asset?.kind === 'stock' && toKopecks(position.paidDividends) !== 0n && (
+                            <small>Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>
+                          )}
                           {asset?.kind === 'bond' && toKopecks(position.paidRedemptions) !== 0n && (
                             <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>
                           )}
@@ -551,6 +554,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                               <strong>0 шт.</strong>
                               {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
                               {asset?.kind === 'bond' && <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>}
+                              {asset?.kind === 'stock' && <small>Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>}
                             </span>
                             <span className={`asset-list-metric asset-list-result ${resultClass}`}>
                               <span>Общий результат</span>
@@ -598,6 +602,10 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
               portfolioId={selectedPortfolio.id}
               assets={assets}
               positions={overview?.positions ?? null}
+              dividendAssetIds={[
+                ...(overview?.positions?.map((position) => position.assetId) ?? []),
+                ...(overview?.closedPositions?.map((position) => position.assetId) ?? []),
+              ]}
               onClose={() => setDialogOpen(false)}
               onComplete={(operationKind) => {
                 setDialogOpen(false)

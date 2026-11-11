@@ -5,8 +5,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from ..assets.models import Asset
 from ..bonds.models import BondPayment
-from ..cash_operations.models import CashOperation
-from ..operations.service import ROUND_STEP, PortfolioState
+from ..dividends.models import DividendPayment
+from ..operations.service import ROUND_STEP, PortfolioOperation, PortfolioState
 from ..prices.tinvest import CurrentPrice
 from ..trades.models import Trade
 
@@ -17,14 +17,15 @@ class AssetCashFlow:
     sales: Decimal = Decimal(0)
     coupons: Decimal = Decimal(0)
     redemptions: Decimal = Decimal(0)
+    dividends: Decimal = Decimal(0)
 
     @property
     def net_cash_flow(self) -> Decimal:
-        return self.sales + self.coupons + self.redemptions - self.purchases
+        return self.sales + self.coupons + self.redemptions + self.dividends - self.purchases
 
 
 def calculate_asset_cash_flows(
-    operations: Iterable[CashOperation | Trade | BondPayment],
+    operations: Iterable[PortfolioOperation],
 ) -> dict[int, AssetCashFlow]:
     flows: dict[int, AssetCashFlow] = {}
     for operation in operations:
@@ -44,6 +45,9 @@ def calculate_asset_cash_flows(
                 flow.coupons += operation.amount
             elif operation.kind == 'redemption':
                 flow.redemptions += operation.amount
+        elif isinstance(operation, DividendPayment):
+            flow = flows.setdefault(operation.asset_id, AssetCashFlow())
+            flow.dividends += operation.amount
     return flows
 
 
@@ -69,6 +73,7 @@ class PositionValuation:
     total_result_percent: Decimal | None = None
     paid_coupons: Decimal = Decimal(0)
     paid_redemptions: Decimal = Decimal(0)
+    paid_dividends: Decimal = Decimal(0)
     quote_percent: Decimal | None = None
     accrued_interest_per_instrument: Decimal | None = None
 
@@ -80,6 +85,7 @@ class ClosedPositionValuation:
     total_result_percent: Decimal | None
     paid_coupons: Decimal
     paid_redemptions: Decimal
+    paid_dividends: Decimal
 
 
 @dataclass(frozen=True)
@@ -100,7 +106,7 @@ def calculate_portfolio_valuation(
     prices: Mapping[str, CurrentPrice],
     invested_amount: Decimal,
     prices_unavailable: bool = False,
-    operations: Iterable[CashOperation | Trade | BondPayment] = (),
+    operations: Iterable[PortfolioOperation] = (),
 ) -> PortfolioValuation:
     assets_by_id = {asset.id: asset for asset in assets}
     cash_flows = calculate_asset_cash_flows(operations)
@@ -147,6 +153,9 @@ def calculate_portfolio_valuation(
                     if flow is not None
                     else Decimal(0),
                     paid_redemptions=flow.redemptions
+                    if flow is not None
+                    else Decimal(0),
+                    paid_dividends=flow.dividends
                     if flow is not None
                     else Decimal(0),
                     accrued_interest_per_instrument=(
@@ -207,6 +216,9 @@ def calculate_portfolio_valuation(
                 paid_redemptions=flow.redemptions
                 if flow is not None
                 else Decimal(0),
+                paid_dividends=flow.dividends
+                if flow is not None
+                else Decimal(0),
                 quote_percent=current_price.price
                 if asset.kind == 'bond'
                 else None,
@@ -235,6 +247,7 @@ def calculate_portfolio_valuation(
                 ),
                 paid_coupons=flow.coupons,
                 paid_redemptions=flow.redemptions,
+                paid_dividends=flow.dividends,
             )
             for asset_id, flow in sorted(cash_flows.items())
             if asset_id not in state.positions and flow.purchases > 0

@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 
 from ..bonds.models import BondPayment
 from ..cash_operations.models import CashOperation
+from ..dividends.models import DividendPayment
 from ..trades.models import Trade
 
 ROUND_STEP = Decimal('0.01')
+PortfolioOperation = CashOperation | Trade | BondPayment | DividendPayment
 
 
 @dataclass
@@ -20,7 +22,7 @@ class PortfolioState:
 
 
 def calculate_portfolio_state(
-    operations: Iterable[CashOperation | Trade | BondPayment],
+    operations: Iterable[PortfolioOperation],
 ) -> PortfolioState:
     state = PortfolioState(cash=Decimal(0), positions={}, position_costs={})
 
@@ -67,6 +69,9 @@ def calculate_portfolio_state(
             elif operation.kind != 'coupon':
                 raise ValueError('Неизвестный вид выплаты')
 
+        elif isinstance(operation, DividendPayment):
+            state.cash += operation.amount
+
         elif isinstance(operation, Trade):
             amount_without_commission = operation.amount_without_commission
             current_lot_quantity = state.positions.get(operation.asset_id, 0)
@@ -111,7 +116,7 @@ def calculate_portfolio_state(
 
 
 def calculate_invested_amount(
-    operations: Iterable[CashOperation | Trade | BondPayment],
+    operations: Iterable[PortfolioOperation],
 ) -> Decimal:
     """Пополнения минус выводы; комиссии учитываются в результате портфеля."""
     total = Decimal(0)
@@ -129,7 +134,7 @@ def calculate_invested_amount(
 def load_portfolio_operations(
     session: Session,
     portfolio_id: int,
-) -> list[CashOperation | Trade | BondPayment]:
+) -> list[PortfolioOperation]:
     cash_operations = list(
         session.scalars(
             select(CashOperation).where(
@@ -149,4 +154,12 @@ def load_portfolio_operations(
         )
     )
 
-    return cash_operations + trades + bond_payments
+    dividends = list(
+        session.scalars(
+            select(DividendPayment).where(
+                DividendPayment.portfolio_id == portfolio_id
+            )
+        )
+    )
+
+    return cash_operations + trades + bond_payments + dividends

@@ -41,6 +41,7 @@ class PositionValuationRead(BaseModel):
     total_result_percent: Decimal | None
     paid_coupons: Decimal
     paid_redemptions: Decimal
+    paid_dividends: Decimal
     quote_percent: Decimal | None = None
     accrued_interest_per_instrument: Decimal | None = None
 
@@ -53,6 +54,7 @@ class ClosedPositionValuationRead(BaseModel):
     total_result_percent: Decimal | None
     paid_coupons: Decimal
     paid_redemptions: Decimal
+    paid_dividends: Decimal
 
 
 class PortfolioValuationRead(BaseModel):
