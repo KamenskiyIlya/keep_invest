@@ -16,8 +16,20 @@ export type PositionOverview = {
   marketValue: string | null
   unrealizedResult: string | null
   unrealizedResultPercent: string | null
+  totalResult: string | null
+  totalResultPercent: string | null
+  paidCoupons: string
+  paidRedemptions: string
   quotePercent: string | null
   accruedInterestPerInstrument: string | null
+}
+
+export type ClosedPositionOverview = {
+  assetId: number
+  totalResult: string
+  totalResultPercent: string | null
+  paidCoupons: string
+  paidRedemptions: string
 }
 
 type PortfolioState = {
@@ -35,9 +47,20 @@ type PortfolioValuation = {
     average_entry_price: string
     unrealized_result: string | null
     unrealized_result_percent: string | null
+    total_result: string | null
+    total_result_percent: string | null
+    paid_coupons: string
+    paid_redemptions: string
     quote_percent: string | null
     accrued_interest_per_instrument: string | null
   })[]
+  closed_positions: {
+    asset_id: number
+    total_result: string
+    total_result_percent: string | null
+    paid_coupons: string
+    paid_redemptions: string
+  }[]
   prices_unavailable: boolean
 }
 
@@ -46,6 +69,7 @@ export type PortfolioOverview = {
   cash: string | null
   positionCount: number | null
   positions: PositionOverview[] | null
+  closedPositions: ClosedPositionOverview[] | null
   totalValue: string | null
   investedAmount: string | null
   priceStatus: 'available' | 'missing' | 'unavailable'
@@ -90,8 +114,19 @@ export async function loadPortfolioOverview(
         marketValue: position.market_value,
         unrealizedResult: position.unrealized_result,
         unrealizedResultPercent: position.unrealized_result_percent,
+        totalResult: position.total_result,
+        totalResultPercent: position.total_result_percent,
+        paidCoupons: position.paid_coupons,
+        paidRedemptions: position.paid_redemptions,
         quotePercent: position.quote_percent,
         accruedInterestPerInstrument: position.accrued_interest_per_instrument,
+      })),
+      closedPositions: valuation.closed_positions.map((position) => ({
+        assetId: position.asset_id,
+        totalResult: position.total_result,
+        totalResultPercent: position.total_result_percent,
+        paidCoupons: position.paid_coupons,
+        paidRedemptions: position.paid_redemptions,
       })),
       totalValue: valuation.total_value,
       investedAmount: valuation.invested_amount,
@@ -116,9 +151,14 @@ export async function loadPortfolioOverview(
           marketValue: null,
           unrealizedResult: null,
           unrealizedResultPercent: null,
+          totalResult: null,
+          totalResultPercent: null,
+          paidCoupons: '0',
+          paidRedemptions: '0',
           quotePercent: null,
           accruedInterestPerInstrument: null,
         })),
+        closedPositions: null,
         totalValue: null,
         investedAmount: null,
         priceStatus: 'unavailable',
@@ -130,6 +170,7 @@ export async function loadPortfolioOverview(
         cash: null,
         positionCount: null,
         positions: null,
+        closedPositions: null,
         totalValue: null,
         investedAmount: null,
         priceStatus: 'unavailable',

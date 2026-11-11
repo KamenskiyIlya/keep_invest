@@ -140,4 +140,5 @@ def get_portfolio_valuation(
         prices,
         invested_amount=calculate_invested_amount(operations),
         prices_unavailable=prices_unavailable,
+        operations=operations,
     )

@@ -37,8 +37,22 @@ class PositionValuationRead(BaseModel):
     average_entry_price: Decimal
     unrealized_result: Decimal | None
     unrealized_result_percent: Decimal | None
+    total_result: Decimal | None
+    total_result_percent: Decimal | None
+    paid_coupons: Decimal
+    paid_redemptions: Decimal
     quote_percent: Decimal | None = None
     accrued_interest_per_instrument: Decimal | None = None
+
+
+class ClosedPositionValuationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    asset_id: int
+    total_result: Decimal
+    total_result_percent: Decimal | None
+    paid_coupons: Decimal
+    paid_redemptions: Decimal
 
 
 class PortfolioValuationRead(BaseModel):
@@ -46,6 +60,7 @@ class PortfolioValuationRead(BaseModel):
 
     cash: Decimal
     positions: list[PositionValuationRead]
+    closed_positions: list[ClosedPositionValuationRead]
     total_value: Decimal | None
     invested_amount: Decimal
     prices_unavailable: bool

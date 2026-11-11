@@ -663,6 +663,13 @@
   gap: 10px;
 }
 
+.asset-list-section-title {
+  margin: 18px 2px 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .asset-list-row {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(110px, 0.8fr) minmax(140px, 0.9fr);

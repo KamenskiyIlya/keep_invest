@@ -456,7 +456,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 <div className="empty-state" role="status"><p>Загружаем активы…</p></div>
               ) : overview.positions === null ? (
                 <div className="empty-state"><p>Не удалось получить позиции портфеля.</p></div>
-              ) : overview.positions.length === 0 ? (
+              ) : overview.positions.length === 0 && overview.closedPositions?.length === 0 ? (
                 <div className="empty-state"><p>В этом портфеле пока нет бумаг.</p></div>
               ) : assetListState.status === 'loading' ? (
                 <div className="empty-state" role="status"><p>Загружаем названия бумаг…</p></div>
@@ -464,7 +464,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 <div className="asset-list">
                   {overview.positions.map((position) => {
                     const asset = assetsById.get(position.assetId)
-                    const positionResult = toKopecks(position.unrealizedResult)
+                    const positionResult = toKopecks(position.totalResult)
                     const positionResultClass = positionResult === null || positionResult === 0n
                       ? '' : positionResult > 0n ? 'asset-result-positive' : 'asset-result-negative'
                     return (
@@ -505,14 +505,65 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                           <strong>{formatPrice(position.averageEntryPrice, 'kopecks')}</strong>
                         </span>
                         <span className={`asset-list-metric asset-list-result ${positionResultClass}`}>
-                          <span>{asset?.kind === 'bond' ? 'Изменение стоимости' : 'Результат позиции'}</span>
+                          <span>Общий результат</span>
                           <strong>{formatProfit(positionResult)}</strong>
-                          <small>{formatSignedPercent(position.unrealizedResultPercent)}</small>
-                          {asset?.kind === 'bond' && <small>Без учёта купонов</small>}
+                          <small>{position.totalResultPercent === null
+                            ? '—'
+                            : `${formatSignedPercent(position.totalResultPercent)} от суммы покупок`}</small>
+                          {position.unrealizedResult !== null && (
+                            <small>Изменение стоимости: {formatProfit(toKopecks(position.unrealizedResult))}</small>
+                          )}
+                          {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
+                          {asset?.kind === 'bond' && toKopecks(position.paidRedemptions) !== 0n && (
+                            <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>
+                          )}
                         </span>
                       </button>
                     )
                   })}
+                  {overview.closedPositions && overview.closedPositions.length > 0 && (
+                    <>
+                      <h3 className="asset-list-section-title">Закрытые позиции</h3>
+                      {overview.closedPositions.map((position) => {
+                        const asset = assetsById.get(position.assetId)
+                        const positionResult = toKopecks(position.totalResult)
+                        const resultClass = positionResult === null || positionResult === 0n
+                          ? '' : positionResult > 0n ? 'asset-result-positive' : 'asset-result-negative'
+                        return (
+                          <button
+                            className="asset-list-row asset-list-button"
+                            key={position.assetId}
+                            type="button"
+                            onClick={() => showAssetTrades(position.assetId)}
+                          >
+                            <span className="visually-hidden">Показать сделки с бумагой.</span>
+                            <span className="asset-list-identity">
+                              <span className="portfolio-monogram" aria-hidden="true">
+                                {asset?.ticker.slice(0, 1).toUpperCase() ?? 'Б'}
+                              </span>
+                              <span className="asset-list-name">
+                                <strong>{asset?.ticker ?? `Бумага #${position.assetId}`}</strong>
+                                <span>{asset?.name ?? 'Название недоступно'}</span>
+                              </span>
+                            </span>
+                            <span className="asset-list-metric">
+                              <span>Количество бумаг</span>
+                              <strong>0 шт.</strong>
+                              {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
+                              {asset?.kind === 'bond' && <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>}
+                            </span>
+                            <span className={`asset-list-metric asset-list-result ${resultClass}`}>
+                              <span>Общий результат</span>
+                              <strong>{formatProfit(positionResult)}</strong>
+                              <small>{position.totalResultPercent === null
+                                ? '—'
+                                : `${formatSignedPercent(position.totalResultPercent)} от суммы покупок`}</small>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </>
+                  )}
                   {assetListState.status === 'error' && (
                     <p className="portfolio-detail-note">Не удалось загрузить названия бумаг.</p>
                   )}
