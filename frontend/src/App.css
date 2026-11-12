@@ -1216,6 +1216,16 @@
   background: rgba(147, 197, 253, 0.12);
 }
 
+.cash-kind-split,
+.cash-kind-consolidation {
+  color: #c4b5fd;
+  background: rgba(196, 181, 253, 0.12);
+}
+
+.corporate-action-hint {
+  color: var(--muted);
+}
+
 .operation-fields-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

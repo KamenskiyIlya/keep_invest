@@ -11,9 +11,11 @@ export type CalendarEvent = {
   expected_amount_per_instrument: string | null
   instrument_quantity: number
   expected_total_amount: string | null
-  status: 'pending' | 'received'
+  status: 'pending' | 'received' | 'applied'
   payment_id: number | null
   received_amount: string | null
+  before_quantity: number | null
+  after_quantity: number | null
 }
 
 export type PortfolioCalendar = {
@@ -25,6 +27,15 @@ export type CalendarConfirmationInput = {
   amount: string
   occurred_at: string
   quantity: number | null
+  comment: string | null
+}
+
+export type CorporateActionInput = {
+  asset_id: number
+  kind: 'split' | 'consolidation'
+  before_quantity: number
+  after_quantity: number
+  occurred_at: string
   comment: string | null
 }
 
@@ -78,6 +89,29 @@ export async function deleteCalendarConfirmation(
 ): Promise<void> {
   const response = await fetch(
     `/api/portfolios/${portfolioId}/calendar/${eventId}/confirmation`,
+    { method: 'DELETE' },
+  )
+  await requireOk(response)
+}
+
+export async function createCorporateAction(
+  portfolioId: number,
+  input: CorporateActionInput,
+): Promise<void> {
+  const response = await fetch(`/api/portfolios/${portfolioId}/corporate-actions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  await requireOk(response)
+}
+
+export async function deleteCorporateAction(
+  portfolioId: number,
+  actionId: number,
+): Promise<void> {
+  const response = await fetch(
+    `/api/portfolios/${portfolioId}/corporate-actions/${actionId}`,
     { method: 'DELETE' },
   )
   await requireOk(response)

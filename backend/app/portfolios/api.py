@@ -7,6 +7,7 @@ from t_tech.invest.exceptions import RequestError
 
 from ..assets.models import Asset
 from ..bonds.models import BondPayment
+from ..calendar.models import CorporateAction
 from ..cash_operations.models import CashOperation
 from ..db import get_db_session
 from ..dividends.models import DividendPayment
@@ -76,6 +77,11 @@ def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     session.execute(delete(Trade).where(Trade.portfolio_id == portfolio_id))
+    session.execute(
+        delete(CorporateAction).where(
+            CorporateAction.portfolio_id == portfolio_id
+        )
+    )
     session.execute(
         delete(BondPayment).where(BondPayment.portfolio_id == portfolio_id)
     )

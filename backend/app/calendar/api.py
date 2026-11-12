@@ -24,11 +24,13 @@ from ..operations.service import (
 )
 from ..portfolios.models import Portfolio
 from ..trades.models import Trade
-from .models import CalendarEvent, EventKind
+from .models import CalendarEvent, CorporateAction, EventKind
 from .schemas import (
     CalendarConfirmationCreate,
     CalendarEventRead,
     CalendarRead,
+    CorporateActionCreate,
+    CorporateActionRead,
 )
 from .service import instrument_quantity_at, save_scheduled_events
 from .tinvest import CalendarInstrument, load_scheduled_events
@@ -46,6 +48,101 @@ def check_portfolio_history(session: Session, portfolio_id: int) -> None:
     except ValueError as error:
         session.rollback()
         raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.post(
+    '/portfolios/{portfolio_id}/corporate-actions',
+    response_model=CorporateActionRead,
+    status_code=201,
+)
+def create_corporate_action(
+    portfolio_id: int,
+    body: CorporateActionCreate,
+    session: session_depends,
+) -> CorporateAction:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+    asset = session.get(Asset, body.asset_id)
+    if asset is None or asset.kind != 'stock':
+        raise HTTPException(status_code=422, detail='Акция не найдена')
+    if session.scalar(
+        select(Trade.id).where(
+            Trade.portfolio_id == portfolio_id,
+            Trade.asset_id == asset.id,
+            Trade.lot_size != asset.lot,
+        ).limit(1)
+    ) is not None:
+        raise HTTPException(
+            status_code=422,
+            detail='Исторический размер лота отличается от текущего',
+        )
+    if body.occurred_at > datetime.now(UTC):
+        raise HTTPException(status_code=422, detail='Дата события ещё не наступила')
+    if (body.kind == 'split' and body.after_quantity <= body.before_quantity) or (
+        body.kind == 'consolidation' and body.after_quantity >= body.before_quantity
+    ):
+        raise HTTPException(
+            status_code=422, detail='Коэффициент не соответствует виду события'
+        )
+
+    action = CorporateAction(
+        portfolio_id=portfolio_id,
+        asset_id=asset.id,
+        kind=body.kind,
+        before_quantity=body.before_quantity,
+        after_quantity=body.after_quantity,
+        lot_size=asset.lot,
+        occurred_at=body.occurred_at,
+        comment=body.comment,
+    )
+    session.add(action)
+    try:
+        session.flush()
+    except IntegrityError as error:
+        session.rollback()
+        constraint = getattr(
+            getattr(error.orig, 'diag', None), 'constraint_name', None
+        )
+        sqlite_duplicate = (
+            'UNIQUE constraint failed' in str(error.orig)
+            and 'corporate_actions.portfolio_id' in str(error.orig)
+        )
+        if constraint == 'uq_corporate_actions_event' or sqlite_duplicate:
+            raise HTTPException(
+                status_code=409, detail='Событие уже добавлено'
+            ) from error
+        raise
+    session.expire(action, ['occurred_at'])
+    check_portfolio_history(session, portfolio_id)
+    session.commit()
+    session.refresh(action)
+    return action
+
+
+@router.delete('/portfolios/{portfolio_id}/corporate-actions/{action_id}', status_code=204)
+def delete_corporate_action(
+    portfolio_id: int, action_id: int, session: session_depends
+) -> None:
+    portfolio = session.scalar(
+        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
+    )
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail='Портфель не найден')
+    action = session.scalar(
+        select(CorporateAction).where(
+            CorporateAction.id == action_id,
+            CorporateAction.portfolio_id == portfolio_id,
+        )
+    )
+    if action is None:
+        raise HTTPException(status_code=404, detail='Событие не найдено')
+    session.delete(action)
+    session.flush()
+    check_portfolio_history(session, portfolio_id)
+    session.commit()
 
 
 @router.get('/portfolios/{portfolio_id}/calendar', response_model=CalendarRead)
@@ -118,8 +215,14 @@ def get_portfolio_calendar(
             .order_by(CalendarEvent.payment_date, CalendarEvent.id)
         )
     )
-    if not events:
-        return CalendarRead(schedule_status=schedule_status, events=[])
+    actions = list(
+        session.scalars(
+            select(CorporateAction).where(
+                CorporateAction.portfolio_id == portfolio_id,
+                CorporateAction.asset_id.in_(assets),
+            )
+        )
+    )
 
     event_ids = {event.id for event in events}
     bond_payments = {
@@ -150,7 +253,7 @@ def get_portfolio_calendar(
         )
     )
 
-    today = datetime.now(UTC).date()
+    today = datetime.now().astimezone().date()
     rows: list[CalendarEventRead] = []
     for event in events:
         payment = (
@@ -167,7 +270,7 @@ def get_portfolio_calendar(
 
         cutoff = min(event.record_date or event.payment_date, today)
         quantity = instrument_quantity_at(
-            event.asset_id, cutoff, trades, redemptions
+            event.asset_id, cutoff, trades, redemptions, actions
         )
         if quantity <= 0 and payment is None:
             continue
@@ -199,6 +302,41 @@ def get_portfolio_calendar(
                 else None,
             )
         )
+
+    for action in actions:
+        action_date = action.occurred_at.astimezone().date()
+        if not from_date <= action_date < to_date:
+            continue
+        asset = assets[action.asset_id]
+        quantity = instrument_quantity_at(
+            action.asset_id,
+            action_date,
+            trades,
+            redemptions,
+            actions,
+            through=action,
+        )
+        rows.append(
+            CalendarEventRead(
+                id=action.id,
+                asset_id=action.asset_id,
+                ticker=asset.ticker,
+                name=asset.name,
+                kind=action.kind,
+                payment_date=action_date,
+                record_date=None,
+                expected_amount_per_instrument=None,
+                instrument_quantity=quantity,
+                expected_total_amount=None,
+                status='applied',
+                payment_id=None,
+                received_amount=None,
+                before_quantity=action.before_quantity,
+                after_quantity=action.after_quantity,
+            )
+        )
+
+    rows.sort(key=lambda item: (item.payment_date, item.kind, item.id))
 
     return CalendarRead(schedule_status=schedule_status, events=rows)
 

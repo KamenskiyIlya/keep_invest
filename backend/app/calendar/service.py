@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..assets.models import Asset
 from ..bonds.models import BondPayment
 from ..trades.models import Trade
-from .models import CalendarEvent
+from .models import CalendarEvent, CorporateAction
 from .tinvest import ScheduledEvent
 
 
@@ -15,19 +15,35 @@ def instrument_quantity_at(
     cutoff: date,
     trades: list[Trade],
     redemptions: list[BondPayment],
+    actions: list[CorporateAction] | None = None,
+    through: CorporateAction | None = None,
 ) -> int:
-    bought_and_sold = sum(
-        (1 if trade.kind == 'buy' else -1) * trade.instrument_quantity
-        for trade in trades
-        if trade.asset_id == asset_id and trade.occurred_at.date() <= cutoff
-    )
-    redeemed = sum(
-        payment.quantity or 0
-        for payment in redemptions
-        if payment.asset_id == asset_id
-        and payment.occurred_at.date() <= cutoff
-    )
-    return bought_and_sold - redeemed
+    relevant = [
+        operation
+        for operation in [*trades, *redemptions, *(actions or [])]
+        if operation.asset_id == asset_id
+        and operation.occurred_at.astimezone().date() <= cutoff
+        and (
+            through is None
+            or (operation.occurred_at, operation.order_key)
+            <= (through.occurred_at, through.order_key)
+        )
+    ]
+    quantity = 0
+    for operation in sorted(
+        relevant, key=lambda item: (item.occurred_at, item.order_key)
+    ):
+        if isinstance(operation, Trade):
+            quantity += (
+                1 if operation.kind == 'buy' else -1
+            ) * operation.instrument_quantity
+        elif isinstance(operation, BondPayment):
+            quantity -= operation.quantity or 0
+        else:
+            quantity = (
+                quantity * operation.after_quantity // operation.before_quantity
+            )
+    return quantity
 
 
 def save_scheduled_events(

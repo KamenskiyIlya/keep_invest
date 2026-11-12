@@ -60,6 +60,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
   const [tab, setTab] = useState<Tab>('summary')
   const [selectedAsset, setSelectedAsset] = useState<{ portfolioId: number; assetId: number } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [calendarFocusDate, setCalendarFocusDate] = useState<Date | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [newPortfolioName, setNewPortfolioName] = useState('')
   const [creating, setCreating] = useState(false)
@@ -90,6 +91,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
 
   useEffect(() => {
     setSelectedAsset(null)
+    setCalendarFocusDate(null)
     setRenameOpen(false)
     setRenameError(null)
   }, [selectedId])
@@ -609,6 +611,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
               <CalendarTab
                 key={selectedPortfolio.id}
                 portfolioId={selectedPortfolio.id}
+                initialMonth={calendarFocusDate}
                 refreshVersion={refreshVersion}
                 onChanged={() => setRefreshVersion((version) => version + 1)}
                 onOpenPayments={() => setTab('cash')}
@@ -626,10 +629,15 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 ...(overview?.closedPositions?.map((position) => position.assetId) ?? []),
               ]}
               onClose={() => setDialogOpen(false)}
-              onComplete={(operationKind) => {
+              onComplete={(operationKind, occurredAt) => {
                 setDialogOpen(false)
                 setRefreshVersion((version) => version + 1)
-                setTab(operationKind === 'buy' || operationKind === 'sell' ? 'assets' : 'cash')
+                if (operationKind === 'split' || operationKind === 'consolidation') {
+                  setCalendarFocusDate(occurredAt)
+                  setTab('calendar')
+                } else {
+                  setTab(operationKind === 'buy' || operationKind === 'sell' ? 'assets' : 'cash')
+                }
               }}
             />
           )}

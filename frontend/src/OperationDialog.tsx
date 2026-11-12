@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DayPicker } from 'react-day-picker'
 import { ru } from 'react-day-picker/locale'
 import 'react-day-picker/style.css'
+import { createCorporateAction } from './api/calendar'
 import {
   createBondPayment,
   createBondTrade,
@@ -33,7 +34,7 @@ import {
 } from './dateTime'
 import { formatLotQuantity, formatMoney, toKopecks } from './money'
 
-type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'coupon' | 'redemption' | 'dividend'
+type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'coupon' | 'redemption' | 'dividend' | 'split' | 'consolidation'
 type InstrumentOption = {
   uid: string
   assetId?: number
@@ -59,15 +60,17 @@ const kindGroups: { id: OperationKind; label: string }[][] = [
   [
     { id: 'buy', label: 'Покупка' },
     { id: 'sell', label: 'Продажа' },
-    { id: 'redemption', label: 'Погашение' },
+    { id: 'deposit', label: 'Пополнение' },
+    { id: 'withdrawal', label: 'Вывод' },
   ],
   [
     { id: 'dividend', label: 'Дивиденд' },
     { id: 'coupon', label: 'Купон' },
+    { id: 'redemption', label: 'Погашение' },
   ],
   [
-    { id: 'deposit', label: 'Пополнение' },
-    { id: 'withdrawal', label: 'Вывод' },
+    { id: 'split', label: 'Сплит' },
+    { id: 'consolidation', label: 'Консолидация' },
   ],
 ]
 const kinds = kindGroups.flat()
@@ -127,7 +130,7 @@ type Props = {
   editingDividend?: DividendPayment
   dividendAssetIds?: number[]
   onClose: () => void
-  onComplete: (kind: OperationKind) => void
+  onComplete: (kind: OperationKind, occurredAt: Date) => void
 }
 
 export default function OperationDialog({ portfolioId, assets, positions, editingPayment, editingTrade, editingCashOperation, editingDividend, dividendAssetIds = [], onClose, onComplete }: Props) {
@@ -155,6 +158,9 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   const [paymentAssetId, setPaymentAssetId] = useState(
     editingPayment ? String(editingPayment.asset_id) : editingDividend ? String(editingDividend.asset_id) : '',
   )
+  const [corporateAssetId, setCorporateAssetId] = useState('')
+  const [beforeQuantity, setBeforeQuantity] = useState('1')
+  const [afterQuantity, setAfterQuantity] = useState('2')
   const [quantity, setQuantity] = useState(editingPayment?.quantity?.toString() ?? editingTrade?.instrument_quantity.toString() ?? '')
   const [pricePerInstrument, setPricePerInstrument] = useState(editingTrade?.bond_details ? '' : editingTrade?.price_per_instrument ?? '')
   const [cleanPricePercent, setCleanPricePercent] = useState(editingTrade?.bond_details?.clean_price_percent ?? '')
@@ -295,6 +301,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   const bondAssets = assets.filter((asset) => asset.kind === 'bond')
   const dividendAssets = assets.filter((asset) => asset.kind === 'stock' && dividendAssetIds.includes(asset.id))
   const isTrade = kind === 'buy' || kind === 'sell'
+  const isCorporateAction = kind === 'split' || kind === 'consolidation'
   const selectedAsset = kind === 'buy'
     ? selectedBondAsset
     : assets.find((asset) => asset.id === Number(sellAssetId)) ?? null
@@ -318,6 +325,10 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   function changeKind(nextKind: OperationKind) {
     setKind(nextKind)
     setError(null)
+    if (nextKind === 'split' || nextKind === 'consolidation') {
+      setBeforeQuantity(nextKind === 'split' ? '1' : '2')
+      setAfterQuantity(nextKind === 'split' ? '2' : '1')
+    }
     if (!editingTrade) {
       setQuery('')
       setSelectedInstrument(null)
@@ -362,7 +373,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
     event.preventDefault()
     setError(null)
 
-    if (kind !== 'coupon' && kind !== 'redemption' && kind !== 'dividend' && !isValidAmount(commission, 2, true)) {
+    if (kind !== 'coupon' && kind !== 'redemption' && kind !== 'dividend' && !isCorporateAction && !isValidAmount(commission, 2, true)) {
       setError('Укажите корректную комиссию в рублях.')
       return
     }
@@ -390,7 +401,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
       setError('Итоговая сумма меньше чистой цены с учётом комиссии.')
       return
     }
-    if (!isTrade && !isValidAmount(amount, 2)) {
+    if (!isTrade && !isCorporateAction && !isValidAmount(amount, 2)) {
       setError('Укажите корректную сумму в рублях.')
       return
     }
@@ -413,6 +424,22 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
     if (kind === 'dividend' && !dividendAssets.some((asset) => asset.id === Number(paymentAssetId))) {
       setError('Выберите акцию, которая была в портфеле.')
       return
+    }
+    if (isCorporateAction) {
+      const before = Number(beforeQuantity)
+      const after = Number(afterQuantity)
+      if (!dividendAssets.some((asset) => asset.id === Number(corporateAssetId))) {
+        setError('Выберите акцию, которая была в портфеле.')
+        return
+      }
+      if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after) || before <= 0 || after <= 0) {
+        setError('Укажите целые положительные числа в коэффициенте.')
+        return
+      }
+      if ((kind === 'split' && after <= before) || (kind === 'consolidation' && after >= before)) {
+        setError('Коэффициент не соответствует виду операции.')
+        return
+      }
     }
     if (kind === 'redemption') {
       const paymentAsset = bondAssets.find((asset) => asset.id === Number(paymentAssetId))
@@ -440,7 +467,16 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
         comment: comment.trim() || null,
       }
 
-      if (kind === 'buy' || kind === 'sell') {
+      if (isCorporateAction) {
+        await createCorporateAction(portfolioId, {
+          asset_id: Number(corporateAssetId),
+          kind,
+          before_quantity: Number(beforeQuantity),
+          after_quantity: Number(afterQuantity),
+          occurred_at: common.occurred_at,
+          comment: common.comment,
+        })
+      } else if (kind === 'buy' || kind === 'sell') {
         const assetId = kind === 'buy'
           ? selectedInstrument!.assetId ?? selectedBondAsset?.id ?? (await getOrCreateAsset(selectedInstrument!.uid)).id
           : Number(sellAssetId)
@@ -498,7 +534,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
         if (editingCashOperation) await updateCashOperation(portfolioId, editingCashOperation.id, cashInput)
         else await createCashOperation(portfolioId, cashInput)
       }
-      onComplete(kind)
+      onComplete(kind, occurredAt)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Не удалось сохранить операцию.')
     } finally {
@@ -639,6 +675,32 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
           </div>
         )}
 
+        {isCorporateAction && (
+          <>
+            <div className="operation-field">
+              <label htmlFor="operation-corporate-asset">Акция</label>
+              <select id="operation-corporate-asset" value={corporateAssetId} onChange={(event) => setCorporateAssetId(event.target.value)} required disabled={saving}>
+                <option value="">Выберите акцию</option>
+                {dividendAssets.map((asset) => (
+                  <option key={asset.id} value={asset.id}>{asset.ticker} — {asset.name}</option>
+                ))}
+              </select>
+              {dividendAssets.length === 0 && <small>Сначала добавьте покупку акции в портфель.</small>}
+            </div>
+            <div className="operation-fields-row">
+              <div className="operation-field">
+                <label htmlFor="operation-before-quantity">Было бумаг</label>
+                <input id="operation-before-quantity" type="number" min="1" step="1" value={beforeQuantity} onChange={(event) => setBeforeQuantity(event.target.value)} required disabled={saving} />
+              </div>
+              <div className="operation-field">
+                <label htmlFor="operation-after-quantity">Стало бумаг</label>
+                <input id="operation-after-quantity" type="number" min="1" step="1" value={afterQuantity} onChange={(event) => setAfterQuantity(event.target.value)} required disabled={saving} />
+              </div>
+            </div>
+            <small className="corporate-action-hint">Коэффициент для каждой бумаги: например, 1 → 10 при сплите. Сумма покупки не изменится.</small>
+          </>
+        )}
+
         {isTrade ? (
           <div className="operation-fields-row">
             <div className="operation-field">
@@ -665,7 +727,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
               />
             </div>
           </div>
-        ) : (
+        ) : !isCorporateAction && (
           <div className="operation-field">
             <label htmlFor="operation-amount">{kind === 'coupon' || kind === 'redemption' || kind === 'dividend' ? 'Зачислено на счёт, ₽' : 'Сумма, ₽'}</label>
             <input id="operation-amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={saving} />
@@ -690,7 +752,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
           </div>
         )}
 
-        {kind !== 'coupon' && kind !== 'redemption' && kind !== 'dividend' && (
+        {kind !== 'coupon' && kind !== 'redemption' && kind !== 'dividend' && !isCorporateAction && (
           <div className="operation-fields-row">
             <div className="operation-field">
               <label htmlFor="operation-commission">Комиссия, ₽</label>
@@ -785,7 +847,7 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="operation-form-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>Отмена</button>
-          <button className="primary-button" type="submit" disabled={saving || bondLoading || (kind === 'sell' && sellableAssets.length === 0)}>
+          <button className="primary-button" type="submit" disabled={saving || bondLoading || (kind === 'sell' && sellableAssets.length === 0) || (isCorporateAction && dividendAssets.length === 0)}>
             {saving ? 'Сохраняем…' : 'Сохранить'}
           </button>
         </div>

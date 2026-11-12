@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  deleteCorporateAction,
   deleteCalendarConfirmation,
   loadPortfolioCalendar,
   type CalendarEvent,
@@ -25,6 +26,7 @@ type CalendarState =
 
 type Props = {
   portfolioId: number
+  initialMonth?: Date | null
   refreshVersion: number
   onChanged: () => void
   onOpenPayments: () => void
@@ -45,20 +47,26 @@ function displayDate(value: string): string {
 }
 
 export default function CalendarTab({
-  portfolioId, refreshVersion, onChanged, onOpenPayments,
+  portfolioId, initialMonth, refreshVersion, onChanged, onOpenPayments,
 }: Props) {
   const [month, setMonth] = useState(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
+    const date = initialMonth ?? new Date()
+    return new Date(date.getFullYear(), date.getMonth(), 1)
   })
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
   const [state, setState] = useState<CalendarState>({ status: 'loading' })
   const [confirming, setConfirming] = useState<CalendarEvent | null>(null)
-  const [removingId, setRemovingId] = useState<number | null>(null)
+  const [removingId, setRemovingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const firstYear = Math.min(1900, month.getFullYear())
   const lastYear = Math.max(2100, month.getFullYear())
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
+
+  useEffect(() => {
+    if (!initialMonth) return
+    setMonth(new Date(initialMonth.getFullYear(), initialMonth.getMonth(), 1))
+    setSelectedDay(initialMonth.getDate())
+  }, [initialMonth])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -90,13 +98,29 @@ export default function CalendarTab({
     if (!window.confirm(
       `Отменить подтверждение выплаты по ${event.ticker}? Связанная денежная операция будет удалена, даже если её сумма редактировалась вручную.`,
     )) return
-    setRemovingId(event.id)
+    setRemovingId(`payment-${event.id}`)
     setActionError(null)
     try {
       await deleteCalendarConfirmation(portfolioId, event.id)
       onChanged()
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'Не удалось отменить подтверждение.')
+    } finally {
+      setRemovingId(null)
+    }
+  }
+
+  async function removeAction(event: CalendarEvent) {
+    if (!window.confirm(
+      `Удалить ${eventLabel(event.kind).toLowerCase()} по ${event.ticker}? Количество бумаг будет пересчитано.`,
+    )) return
+    setRemovingId(`action-${event.id}`)
+    setActionError(null)
+    try {
+      await deleteCorporateAction(portfolioId, event.id)
+      onChanged()
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Не удалось удалить событие.')
     } finally {
       setRemovingId(null)
     }
@@ -192,7 +216,7 @@ export default function CalendarTab({
           ) : (
             <div className="calendar-event-list">
               {visibleEvents.map((event) => (
-                <article className="calendar-event" key={event.id}>
+                <article className="calendar-event" key={`${event.status}-${event.kind}-${event.id}`}>
                   <div className="calendar-event-date">
                     <strong>{displayDate(event.payment_date)}</strong>
                     <span className={`trade-kind cash-kind-${event.kind}`}>{eventLabel(event.kind)}</span>
@@ -200,16 +224,25 @@ export default function CalendarTab({
                   <div className="calendar-event-main">
                     <strong>{event.ticker} · {event.name}</strong>
                     <small>
-                      {event.record_date ? `Дата отсечки: ${displayDate(event.record_date)} · ` : ''}
-                      {formatInstrumentQuantity(event.instrument_quantity)}
+                      {event.status === 'applied'
+                        ? `Коэффициент: ${event.before_quantity} → ${event.after_quantity} · После события: ${formatInstrumentQuantity(event.instrument_quantity)}`
+                        : `${event.record_date ? `Дата отсечки: ${displayDate(event.record_date)} · ` : ''}${formatInstrumentQuantity(event.instrument_quantity)}`}
                     </small>
                   </div>
                   <div className="calendar-event-amount">
-                    <strong>{formatMoney(toKopecks(event.status === 'received' ? event.received_amount : event.expected_total_amount))}</strong>
-                    <small>{event.status === 'received' ? 'Получено' : 'Ожидается'}</small>
+                    {event.status === 'applied' ? (
+                      <strong>{event.before_quantity} → {event.after_quantity}</strong>
+                    ) : (
+                      <strong>{formatMoney(toKopecks(event.status === 'received' ? event.received_amount : event.expected_total_amount))}</strong>
+                    )}
+                    <small>{event.status === 'applied' ? 'Применено' : event.status === 'received' ? 'Получено' : 'Ожидается'}</small>
                   </div>
                   <div className="calendar-event-actions">
-                    {event.status === 'received' ? (
+                    {event.status === 'applied' ? (
+                      <button className="delete-operation-button" type="button" onClick={() => void removeAction(event)} disabled={removingId !== null}>
+                        {removingId === `action-${event.id}` ? 'Удаляем…' : 'Удалить'}
+                      </button>
+                    ) : event.status === 'received' ? (
                       <>
                         <button className="edit-operation-button" type="button" onClick={onOpenPayments}>
                           К выплате
@@ -220,7 +253,7 @@ export default function CalendarTab({
                           onClick={() => void removeConfirmation(event)}
                           disabled={removingId !== null}
                         >
-                          {removingId === event.id ? 'Отменяем…' : 'Отменить'}
+                          {removingId === `payment-${event.id}` ? 'Отменяем…' : 'Отменить'}
                         </button>
                       </>
                     ) : event.kind === 'coupon' || event.kind === 'redemption' || event.kind === 'dividend' ? (

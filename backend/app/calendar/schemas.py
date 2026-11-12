@@ -18,9 +18,11 @@ class CalendarEventRead(BaseModel):
     expected_amount_per_instrument: Decimal | None
     instrument_quantity: int
     expected_total_amount: Decimal | None
-    status: Literal['pending', 'received']
+    status: Literal['pending', 'received', 'applied']
     payment_id: int | None
     received_amount: Decimal | None
+    before_quantity: int | None = None
+    after_quantity: int | None = None
 
 
 class CalendarRead(BaseModel):
@@ -33,3 +35,19 @@ class CalendarConfirmationCreate(BaseModel):
     occurred_at: AwareDatetime
     quantity: int | None = Field(default=None, gt=0)
     comment: str | None = None
+
+
+class CorporateActionCreate(BaseModel):
+    asset_id: int
+    kind: Literal['split', 'consolidation']
+    before_quantity: int = Field(gt=0)
+    after_quantity: int = Field(gt=0)
+    occurred_at: AwareDatetime
+    comment: str | None = None
+
+
+class CorporateActionRead(CorporateActionCreate):
+    id: int
+    portfolio_id: int
+
+    model_config = {'from_attributes': True}

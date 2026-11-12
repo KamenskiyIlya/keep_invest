@@ -1,6 +1,6 @@
 from .assets.models import Asset
 from .bonds.models import Bond, BondPayment, BondTradeDetails
-from .calendar.models import CalendarEvent
+from .calendar.models import CalendarEvent, CorporateAction
 from .cash_operations.models import CashOperation
 from .db import Base
 from .dividends.models import DividendPayment
@@ -15,6 +15,7 @@ __all__ = [
     'BondTradeDetails',
     'CalendarEvent',
     'CashOperation',
+    'CorporateAction',
     'DividendPayment',
     'Portfolio',
     'Trade',

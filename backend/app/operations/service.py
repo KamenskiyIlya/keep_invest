@@ -6,12 +6,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..bonds.models import BondPayment
+from ..calendar.models import CorporateAction
 from ..cash_operations.models import CashOperation
 from ..dividends.models import DividendPayment
 from ..trades.models import Trade
 
 ROUND_STEP = Decimal('0.01')
-PortfolioOperation = CashOperation | Trade | BondPayment | DividendPayment
+PortfolioOperation = CashOperation | Trade | BondPayment | DividendPayment | CorporateAction
 
 
 @dataclass
@@ -71,6 +72,25 @@ def calculate_portfolio_state(
 
         elif isinstance(operation, DividendPayment):
             state.cash += operation.amount
+
+        elif isinstance(operation, CorporateAction):
+            if (operation.kind == 'split' and operation.after_quantity <= operation.before_quantity) or (
+                operation.kind == 'consolidation' and operation.after_quantity >= operation.before_quantity
+            ):
+                raise ValueError('Коэффициент не соответствует виду корпоративного действия')
+            current_lots = state.positions.get(operation.asset_id, 0)
+            if current_lots <= 0:
+                raise ValueError('Нет бумаг для корпоративного действия')
+            new_instruments, remainder = divmod(
+                current_lots * operation.lot_size * operation.after_quantity,
+                operation.before_quantity,
+            )
+            if remainder or new_instruments <= 0:
+                raise ValueError('После корпоративного действия получилось дробное количество бумаг')
+            new_lots, remainder = divmod(new_instruments, operation.lot_size)
+            if remainder:
+                raise ValueError('Количество бумаг после операции не кратно размеру лота')
+            state.positions[operation.asset_id] = new_lots
 
         elif isinstance(operation, Trade):
             amount_without_commission = operation.amount_without_commission
@@ -162,4 +182,12 @@ def load_portfolio_operations(
         )
     )
 
-    return cash_operations + trades + bond_payments + dividends
+    corporate_actions = list(
+        session.scalars(
+            select(CorporateAction).where(
+                CorporateAction.portfolio_id == portfolio_id
+            )
+        )
+    )
+
+    return cash_operations + trades + bond_payments + dividends + corporate_actions
