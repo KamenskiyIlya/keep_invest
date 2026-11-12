@@ -52,3 +52,4 @@ class BondPaymentRead(BondPaymentCreate):
     id: int
     portfolio_id: int
     order_key: int
+    calendar_event_id: int | None

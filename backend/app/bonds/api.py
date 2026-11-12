@@ -262,6 +262,8 @@ def update_bond_payment(
 
     asset = validate_bond_payment(session, portfolio_id, body)
 
+    if payment.asset_id != asset.id or payment.kind != body.kind:
+        payment.calendar_event_id = None
     payment.asset_id = asset.id
     payment.kind = body.kind
     payment.amount = body.amount

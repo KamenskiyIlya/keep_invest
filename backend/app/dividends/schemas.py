@@ -17,4 +17,5 @@ class DividendPaymentRead(DividendPaymentCreate):
     id: int
     portfolio_id: int
     order_key: int
+    calendar_event_id: int | None
     kind: Literal['dividend']

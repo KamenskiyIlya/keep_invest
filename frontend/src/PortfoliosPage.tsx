@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import CashOperationsList from './CashOperationsList'
+import CalendarTab from './CalendarTab'
 import OperationDialog from './OperationDialog'
 import TradesList from './TradesList'
 import { loadAssets, type Asset } from './api/operations'
@@ -30,6 +31,7 @@ const tabs = [
   { id: 'assets', label: 'Активы' },
   { id: 'trades', label: 'Сделки' },
   { id: 'cash', label: 'Движение денег' },
+  { id: 'calendar', label: 'Календарь' },
 ] as const
 
 type Tab = (typeof tabs)[number]['id']
@@ -467,6 +469,9 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                     const positionResult = toKopecks(position.totalResult)
                     const positionResultClass = positionResult === null || positionResult === 0n
                       ? '' : positionResult > 0n ? 'asset-result-positive' : 'asset-result-negative'
+                    const unrealizedResult = toKopecks(position.unrealizedResult)
+                    const unrealizedResultClass = unrealizedResult === null || unrealizedResult === 0n
+                      ? 'asset-change-neutral' : unrealizedResult > 0n ? 'asset-change-positive' : 'asset-change-negative'
                     return (
                       <button
                         className="asset-list-row asset-list-button"
@@ -511,11 +516,13 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                             ? '—'
                             : `${formatSignedPercent(position.totalResultPercent)} от суммы покупок`}</small>
                           {position.unrealizedResult !== null && (
-                            <small>Изменение стоимости: {formatProfit(toKopecks(position.unrealizedResult))}</small>
+                            <small className={unrealizedResultClass}>Изменение стоимости: {formatProfit(unrealizedResult)}</small>
                           )}
-                          {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
+                          {asset?.kind === 'bond' && toKopecks(position.paidCoupons) !== 0n && (
+                            <small className="asset-paid-income">Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>
+                          )}
                           {asset?.kind === 'stock' && toKopecks(position.paidDividends) !== 0n && (
-                            <small>Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>
+                            <small className="asset-paid-income">Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>
                           )}
                           {asset?.kind === 'bond' && toKopecks(position.paidRedemptions) !== 0n && (
                             <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>
@@ -552,9 +559,13 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                             <span className="asset-list-metric">
                               <span>Количество бумаг</span>
                               <strong>0 шт.</strong>
-                              {asset?.kind === 'bond' && <small>Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>}
+                              {asset?.kind === 'bond' && toKopecks(position.paidCoupons) !== 0n && (
+                                <small className="asset-paid-income">Купоны: {formatMoney(toKopecks(position.paidCoupons))}</small>
+                              )}
                               {asset?.kind === 'bond' && <small>Погашения: {formatMoney(toKopecks(position.paidRedemptions))}</small>}
-                              {asset?.kind === 'stock' && <small>Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>}
+                              {asset?.kind === 'stock' && toKopecks(position.paidDividends) !== 0n && (
+                                <small className="asset-paid-income">Дивиденды: {formatMoney(toKopecks(position.paidDividends))}</small>
+                              )}
                             </span>
                             <span className={`asset-list-metric asset-list-result ${resultClass}`}>
                               <span>Общий результат</span>
@@ -586,13 +597,21 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                 onClearAsset={() => setSelectedAsset(null)}
                 onDeleted={() => setRefreshVersion((version) => version + 1)}
               />
-            ) : (
+            ) : tab === 'cash' ? (
               <CashOperationsList
                 key={selectedPortfolio.id}
                 portfolioId={selectedPortfolio.id}
                 assets={assets}
                 refreshVersion={refreshVersion}
                 onDeleted={() => setRefreshVersion((version) => version + 1)}
+              />
+            ) : (
+              <CalendarTab
+                key={selectedPortfolio.id}
+                portfolioId={selectedPortfolio.id}
+                refreshVersion={refreshVersion}
+                onChanged={() => setRefreshVersion((version) => version + 1)}
+                onOpenPayments={() => setTab('cash')}
               />
             )}
           </section>

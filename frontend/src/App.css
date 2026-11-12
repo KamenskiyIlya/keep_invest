@@ -403,6 +403,180 @@
   overflow-x: auto;
 }
 
+.portfolio-calendar-view {
+  display: grid;
+  gap: 20px;
+}
+
+.calendar-month-header,
+.calendar-events-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.calendar-events-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.calendar-month-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calendar-month-pickers select {
+  min-height: 38px;
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid #304055;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.calendar-month-pickers select:hover {
+  border-color: var(--accent);
+}
+
+.calendar-month-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.calendar-month-actions button {
+  width: 38px;
+  height: 38px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid #304055;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.calendar-month-actions button:hover {
+  border-color: var(--accent);
+}
+
+.calendar-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-weekday {
+  padding: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.calendar-day {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.calendar-day:hover,
+.calendar-day-has-events {
+  border-color: #4a6a57;
+}
+
+.calendar-day-selected {
+  color: #062014;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.calendar-day small {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  color: #062014;
+  background: var(--accent);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.calendar-day-selected small {
+  color: var(--accent);
+  background: #062014;
+}
+
+.calendar-event-list {
+  display: grid;
+  gap: 8px;
+}
+
+.calendar-event {
+  display: grid;
+  grid-template-columns: 110px minmax(150px, 1fr) minmax(100px, 150px) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.calendar-event-date,
+.calendar-event-main,
+.calendar-event-amount {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.calendar-event-date .trade-kind {
+  width: fit-content;
+}
+
+.calendar-event-main strong {
+  overflow-wrap: anywhere;
+}
+
+.calendar-event-main small,
+.calendar-event-amount small,
+.calendar-confirm-context span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.calendar-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.calendar-confirm-context {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
 .portfolio-switcher {
   display: flex;
   align-items: center;
@@ -453,6 +627,7 @@
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .portfolio-switcher-item:hover,
@@ -737,6 +912,22 @@
 .asset-result-negative > strong,
 .asset-result-negative > small {
   color: #ff4d5a;
+}
+
+.asset-list-metric > .asset-paid-income {
+  color: #39ff75;
+}
+
+.asset-list-result > .asset-change-positive {
+  color: #39ff75;
+}
+
+.asset-list-result > .asset-change-negative {
+  color: #ff4d5a;
+}
+
+.asset-list-result > .asset-change-neutral {
+  color: var(--muted);
 }
 
 .trade-list {
@@ -1316,6 +1507,35 @@ textarea:focus-visible {
 }
 
 @media (max-width: 700px) {
+  .calendar-month-grid {
+    gap: 3px;
+  }
+
+  .calendar-day {
+    min-height: 45px;
+    padding: 5px;
+    font-size: 13px;
+  }
+
+  .calendar-day small {
+    min-width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+
+  .calendar-event {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .calendar-event-main,
+  .calendar-event-actions {
+    grid-column: 1 / -1;
+  }
+
+  .calendar-event-actions {
+    justify-content: flex-start;
+  }
+
   .workspace-header,
   .panel-header {
     align-items: flex-start;

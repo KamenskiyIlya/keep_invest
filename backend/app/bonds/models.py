@@ -68,6 +68,10 @@ class BondPayment(Base):
             name='ck_bond_payments_quantity',
         ),
         UniqueConstraint('order_key', name='uq_bond_payments_order_key'),
+        UniqueConstraint(
+            'portfolio_id', 'calendar_event_id',
+            name='uq_bond_payments_portfolio_calendar_event',
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -80,6 +84,9 @@ class BondPayment(Base):
         ForeignKey('portfolios.id'), index=True
     )
     asset_id: Mapped[int] = mapped_column(ForeignKey('assets.id'), index=True)
+    calendar_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey('calendar_events.id', ondelete='SET NULL'), index=True
+    )
     kind: Mapped[str] = mapped_column(String(10))
     amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
     quantity: Mapped[int | None] = mapped_column()

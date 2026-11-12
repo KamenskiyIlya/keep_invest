@@ -117,6 +117,8 @@ def update_dividend(
         raise HTTPException(status_code=404, detail='Дивиденд не найден')
     validate_dividend(session, portfolio_id, body)
 
+    if payment.asset_id != body.asset_id:
+        payment.calendar_event_id = None
     payment.asset_id = body.asset_id
     payment.amount = body.amount
     payment.occurred_at = body.occurred_at
