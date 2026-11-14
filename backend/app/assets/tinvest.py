@@ -73,7 +73,7 @@ def search_instruments(query: str) -> list[InstrumentCandidate]:
         found,
         key=lambda item: (
             item.ticker.casefold() != query.casefold(),
-            item.class_code not in ('TQBR', 'TQTF', 'TQOB'),
+            item.class_code not in ('TQBR', 'TQTF', 'TQOB', 'TQCB'),
             item.ticker.casefold(),
             item.uid,
         ),

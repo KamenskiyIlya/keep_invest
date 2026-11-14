@@ -9,7 +9,7 @@ from ..assets.models import Asset
 from ..bonds.models import BondPayment
 from ..calendar.models import CorporateAction
 from ..cash_operations.models import CashOperation
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
 from ..dividends.models import DividendPayment
 from ..operations.service import (
     calculate_invested_amount,
@@ -47,6 +47,7 @@ def get_portfolios(session: session_depends) -> list[Portfolio]:
 def create_portfolio(
     data: PortfolioCreate, session: session_depends
 ) -> Portfolio:
+    begin_write(session)
     portfolio = Portfolio(name=data.name)
     session.add(portfolio)
     session.commit()
@@ -58,6 +59,7 @@ def create_portfolio(
 def rename_portfolio(
     portfolio_id: int, data: PortfolioCreate, session: session_depends
 ) -> Portfolio:
+    begin_write(session)
     portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
@@ -70,9 +72,8 @@ def rename_portfolio(
 
 @router.delete('/portfolios/{portfolio_id}', status_code=204)
 def delete_portfolio(portfolio_id: int, session: session_depends) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 

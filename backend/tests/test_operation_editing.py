@@ -17,15 +17,8 @@ from app.trades.models import Trade
 from app.trades.schemas import TradeCreate
 from fastapi import HTTPException
 from sqlalchemy import create_engine
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '2'
 
 
 START = datetime(2026, 11, 1, tzinfo=UTC)

@@ -130,6 +130,7 @@ def calculate_portfolio_valuation(
         if (
             current_price is None
             or current_price.price is None
+            or current_price.price <= 0
             or (
                 asset.kind == 'bond'
                 and (

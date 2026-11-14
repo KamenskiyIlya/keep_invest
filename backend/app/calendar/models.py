@@ -6,9 +6,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Date,
-    DateTime,
     ForeignKey,
-    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -16,7 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
-from ..operations.ordering import operation_order_seq
+from ..db_types import ExactDecimal, UTCDateTime
 
 EventKind = Literal[
     'coupon', 'redemption', 'dividend', 'split', 'consolidation'
@@ -37,9 +35,9 @@ class CalendarEvent(Base):
     payment_date: Mapped[date] = mapped_column(Date)
     record_date: Mapped[date | None] = mapped_column(Date)
     expected_amount_per_instrument: Mapped[Decimal | None] = mapped_column(
-        Numeric(20, 2)
+        ExactDecimal()
     )
-    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class CorporateAction(Base):
@@ -63,7 +61,7 @@ class CorporateAction(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_key: Mapped[int] = mapped_column(
-        BigInteger, server_default=operation_order_seq.next_value(), nullable=False
+        BigInteger, nullable=False
     )
     portfolio_id: Mapped[int] = mapped_column(
         ForeignKey('portfolios.id'), index=True
@@ -73,5 +71,5 @@ class CorporateAction(Base):
     before_quantity: Mapped[int] = mapped_column()
     after_quantity: Mapped[int] = mapped_column()
     lot_size: Mapped[int] = mapped_column()
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime())
     comment: Mapped[str | None] = mapped_column(Text)

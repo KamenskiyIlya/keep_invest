@@ -33,14 +33,14 @@ def get_last_prices(
             instrument_id=unique_uids,
             last_price_type=LastPriceType.LAST_PRICE_EXCHANGE,
         )
-        prices = {
-            instrument.instrument_uid: CurrentPrice(
+        prices: dict[str, CurrentPrice] = {}
+        for instrument in response.last_prices:
+            price = quotation_to_decimal(instrument.price)
+            prices[instrument.instrument_uid] = CurrentPrice(
                 instrument_uid=instrument.instrument_uid,
-                price=quotation_to_decimal(instrument.price),
-                quoted_at=instrument.time,
+                price=price if price > 0 else None,
+                quoted_at=instrument.time if price > 0 else None,
             )
-            for instrument in response.last_prices
-        }
         for uid in set(bond_uids or []):
             current_price = prices.get(uid)
             try:

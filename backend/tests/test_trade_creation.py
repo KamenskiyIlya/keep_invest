@@ -10,15 +10,8 @@ from app.trades.models import Trade
 from app.trades.schemas import TradeCreate
 from fastapi import HTTPException
 from sqlalchemy import create_engine, select
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '2'
 
 
 def test_create_trade_accepts_shares_and_checks_lot_size(monkeypatch) -> None:
@@ -48,6 +41,7 @@ def test_create_trade_accepts_shares_and_checks_lot_size(monkeypatch) -> None:
             create_trade(1, TradeCreate(**data, instrument_quantity=15), session)
         assert error.value.status_code == 422
         assert session.scalars(select(Trade)).all() == []
+        session.rollback()
 
         trade = create_trade(1, TradeCreate(**data, instrument_quantity=20), session)
 

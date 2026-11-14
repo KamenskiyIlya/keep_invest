@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..assets.models import Asset
 from ..bonds.models import BondPayment
+from ..db import begin_write
 from ..trades.models import Trade
 from .models import CalendarEvent, CorporateAction
 from .tinvest import ScheduledEvent
@@ -53,6 +54,7 @@ def save_scheduled_events(
     if not scheduled_events:
         return []
 
+    begin_write(session)
     source_keys = {item.source_key for item in scheduled_events}
     instrument_uids = {item.instrument_uid for item in scheduled_events}
     assets = {

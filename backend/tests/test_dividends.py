@@ -23,17 +23,10 @@ from app.portfolios.service import calculate_portfolio_valuation
 from app.trades.models import Trade
 from fastapi import HTTPException
 from sqlalchemy import create_engine
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
 
 START = datetime(2026, 11, 1, tzinfo=UTC)
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '4'
 
 
 def make_dividend(amount: str, occurred_at: datetime = START + timedelta(days=3), tax: str = '0') -> DividendPaymentCreate:
@@ -127,10 +120,12 @@ def test_dividend_requires_stock_bought_in_same_portfolio_before_payment() -> No
         with pytest.raises(HTTPException) as other_portfolio:
             create_dividend(2, make_dividend('10.00'), session)
         assert other_portfolio.value.status_code == 422
+        session.rollback()
 
         with pytest.raises(HTTPException) as before_buy:
             create_dividend(1, make_dividend('10.00', START), session)
         assert before_buy.value.status_code == 422
+        session.rollback()
 
         with pytest.raises(HTTPException) as bond:
             create_dividend(1, DividendPaymentCreate(

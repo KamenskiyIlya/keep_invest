@@ -18,15 +18,8 @@ from app.portfolios.service import calculate_portfolio_valuation
 from app.prices.tinvest import CurrentPrice
 from fastapi import HTTPException
 from sqlalchemy import create_engine
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '1'
 
 
 @pytest.fixture

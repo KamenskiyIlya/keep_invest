@@ -4,9 +4,7 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    DateTime,
     ForeignKey,
-    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -14,7 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
-from ..operations.ordering import operation_order_seq
+from ..db_types import ExactDecimal, UTCDateTime
 
 
 class CashOperation(Base):
@@ -25,11 +23,11 @@ class CashOperation(Base):
             name='ck_cash_operations_kind',
         ),
         CheckConstraint(
-            'amount > 0',
+            'CAST(amount AS NUMERIC) > 0',
             name='ck_cash_operations_amount_positive',
         ),
         CheckConstraint(
-            'commission >= 0',
+            'CAST(commission AS NUMERIC) >= 0',
             name='ck_cash_operations_commission_positive',
         ),
         UniqueConstraint(
@@ -41,17 +39,16 @@ class CashOperation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_key: Mapped[int] = mapped_column(
         BigInteger,
-        server_default=operation_order_seq.next_value(),
         nullable=False,
     )
     portfolio_id: Mapped[int] = mapped_column(
         ForeignKey('portfolios.id'), index=True
     )
     kind: Mapped[str] = mapped_column(String(10))
-    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    amount: Mapped[Decimal] = mapped_column(ExactDecimal())
     commission: Mapped[Decimal] = mapped_column(
-        Numeric(20, 2),
+        ExactDecimal(),
         server_default='0',
     )
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime())
     comment: Mapped[str | None] = mapped_column(Text)

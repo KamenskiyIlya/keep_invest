@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
+from ..operations.ordering import allocate_order_key
 from ..operations.service import (
     calculate_portfolio_state,
     load_portfolio_operations,
@@ -56,13 +57,13 @@ def get_cash_balance(
 def create_cash_operation(
     portfolio_id: int, body: CashOperationCreate, session: session_depends
 ) -> CashOperation:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     operation = CashOperation(
+        order_key=allocate_order_key(session),
         portfolio_id=portfolio_id,
         kind=body.kind,
         amount=body.amount,
@@ -91,9 +92,8 @@ def delete_cash_operation(
     operation_id: int,
     session: session_depends,
 ) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -129,9 +129,8 @@ def update_cash_operation(
     body: CashOperationCreate,
     session: session_depends,
 ) -> CashOperation:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 

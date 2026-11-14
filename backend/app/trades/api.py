@@ -5,7 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..assets.models import Asset
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
+from ..operations.ordering import allocate_order_key
 from ..operations.service import (
     calculate_portfolio_state,
     load_portfolio_operations,
@@ -45,9 +46,8 @@ def create_trade(
     body: TradeCreate,
     session: session_depends,
 ) -> Trade:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -72,6 +72,7 @@ def create_trade(
         )
 
     trade = Trade(
+        order_key=allocate_order_key(session),
         portfolio_id=portfolio_id,
         asset_id=body.asset_id,
         kind=body.kind,
@@ -104,9 +105,8 @@ def delete_trade(
     trade_id: int,
     session: session_depends,
 ) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -139,9 +139,8 @@ def update_trade(
     body: TradeCreate,
     session: session_depends,
 ) -> Trade:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 

@@ -11,15 +11,8 @@ from app.portfolios.models import Portfolio
 from app.trades.models import Trade
 from fastapi import HTTPException
 from sqlalchemy import create_engine, select
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '1'
 
 
 def test_delete_portfolio_removes_only_its_operations() -> None:

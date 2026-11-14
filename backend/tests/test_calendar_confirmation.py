@@ -18,17 +18,10 @@ from app.operations.service import (
 )
 from fastapi import HTTPException
 from sqlalchemy import create_engine, event
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
 
 START = datetime(2026, 11, 1, tzinfo=UTC)
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '100'
 
 
 @pytest.fixture
@@ -179,6 +172,7 @@ def test_confirmation_requires_quantity_only_for_redemption(session: Session):
             1, coupon.id, confirmation('40.25', quantity=1), session
         )
     assert coupon_quantity.value.status_code == 422
+    session.rollback()
 
     redemption = create_event(session, 'redemption', 'bond-uid')
     with pytest.raises(HTTPException) as missing_quantity:
@@ -219,6 +213,7 @@ def test_confirmation_requires_eligible_asset_and_supported_kind(
     with pytest.raises(HTTPException) as other_portfolio:
         confirm_calendar_event(2, event_row.id, confirmation('50.00'), session)
     assert other_portfolio.value.status_code == 422
+    session.rollback()
 
     with pytest.raises(HTTPException) as missing_event:
         confirm_calendar_event(1, 999, confirmation('50.00'), session)

@@ -75,6 +75,38 @@ def test_valuation_is_unknown_when_price_is_missing():
     assert valuation.prices_unavailable is True
 
 
+def test_bond_with_zero_quote_has_unknown_market_value():
+    asset = Asset(
+        id=7,
+        ticker='BOND',
+        name='Облигация',
+        kind='bond',
+        instrument_uid='bond-uid',
+        currency='rub',
+        lot=1,
+    )
+    state = PortfolioState(
+        cash=Decimal(100),
+        positions={7: 2},
+        position_costs={7: Decimal(2000)},
+    )
+    price = CurrentPrice(
+        instrument_uid='bond-uid',
+        price=Decimal(0),
+        quoted_at=datetime(1970, 1, 1, tzinfo=UTC),
+        nominal=Decimal(1000),
+        accrued_interest=Decimal('33.59'),
+    )
+
+    valuation = calculate_portfolio_valuation(
+        state, [asset], {'bond-uid': price}, invested_amount=Decimal(2100)
+    )
+
+    assert valuation.positions[0].market_value is None
+    assert valuation.positions[0].accrued_interest_per_instrument == Decimal('33.59')
+    assert valuation.total_value is None
+
+
 def test_average_entry_price_after_partial_sale_includes_buy_commissions():
     start = datetime(2026, 1, 1, tzinfo=UTC)
     operations = [

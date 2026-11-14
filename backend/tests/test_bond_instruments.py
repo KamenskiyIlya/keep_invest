@@ -7,7 +7,7 @@ import pytest
 from app.assets import tinvest
 from app.prices import tinvest as price_tinvest
 from t_tech.invest import InstrumentType
-from t_tech.invest.schemas import MoneyValue
+from t_tech.invest.schemas import MoneyValue, Quotation
 
 
 class FakeInstruments:
@@ -99,3 +99,71 @@ def test_bond_accrued_interest_is_available_without_last_price(
 
     assert prices['test-uid'].price is None
     assert prices['test-uid'].accrued_interest == Decimal('57.23')
+
+
+def test_zero_last_price_is_treated_as_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ClientWithZeroPrice(FakeClient):
+        def __init__(self) -> None:
+            super().__init__(False)
+            self.market_data = SimpleNamespace(
+                get_last_prices=lambda **_kwargs: SimpleNamespace(
+                    last_prices=[
+                        SimpleNamespace(
+                            instrument_uid='test-uid',
+                            price=Quotation(units=0, nano=0),
+                            time=datetime(1970, 1, 1, tzinfo=UTC),
+                        )
+                    ]
+                )
+            )
+
+    monkeypatch.setenv('TINVEST_TOKEN', 'test-token')
+    monkeypatch.setattr(price_tinvest, 'Client', lambda _token: ClientWithZeroPrice())
+
+    price = price_tinvest.get_last_prices(['test-uid'], ['test-uid'])['test-uid']
+
+    assert price.price is None
+    assert price.quoted_at is None
+    assert price.nominal == Decimal(1000)
+    assert price.accrued_interest == Decimal('57.23')
+
+
+def test_search_prefers_traded_bond_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    class SearchClient:
+        def __init__(self) -> None:
+            self.instruments = SimpleNamespace(find_instrument=self.find_instrument)
+
+        def find_instrument(self, **kwargs: object) -> SimpleNamespace:
+            if kwargs['instrument_kind'] != InstrumentType.INSTRUMENT_TYPE_BOND:
+                return SimpleNamespace(instruments=[])
+            return SimpleNamespace(
+                instruments=[
+                    SimpleNamespace(
+                        uid=uid,
+                        ticker='RU000A10AV98',
+                        name='МТС 001P-28',
+                        isin='RU000A10AV98',
+                        class_code=class_code,
+                        lot=1,
+                    )
+                    for uid, class_code in (
+                        ('a36-uid', 'A36'),
+                        ('tqcb-uid', 'TQCB'),
+                    )
+                ]
+            )
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    monkeypatch.setenv('TINVEST_TOKEN', 'test-token')
+    monkeypatch.setattr(tinvest, 'Client', lambda _token: SearchClient())
+
+    matches = tinvest.search_instruments('RU000A10AV98')
+
+    assert [item.class_code for item in matches] == ['TQCB', 'A36']

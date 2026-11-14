@@ -4,9 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    DateTime,
     ForeignKey,
-    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -14,7 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base
-from ..operations.ordering import operation_order_seq
+from ..db_types import ExactDecimal, UTCDateTime
 
 
 class Trade(Base):
@@ -22,16 +20,16 @@ class Trade(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('buy', 'sell')", name='ck_trades_kind'),
         CheckConstraint(
-            'price_per_instrument > 0',
+            'CAST(price_per_instrument AS NUMERIC) > 0',
             name='ck_trades_price_per_instrument_positive',
         ),
         CheckConstraint(
-            'gross_amount IS NULL OR gross_amount > 0',
+            'gross_amount IS NULL OR CAST(gross_amount AS NUMERIC) > 0',
             name='ck_trades_gross_amount_positive',
         ),
         CheckConstraint('lot_size > 0', name='ck_trades_lot_size_positive'),
         CheckConstraint(
-            'commission >= 0',
+            'CAST(commission AS NUMERIC) >= 0',
             name='ck_trades_commission_positive',
         ),
         CheckConstraint(
@@ -47,7 +45,6 @@ class Trade(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_key: Mapped[int] = mapped_column(
         BigInteger,
-        server_default=operation_order_seq.next_value(),
         nullable=False,
     )
     portfolio_id: Mapped[int] = mapped_column(
@@ -61,13 +58,13 @@ class Trade(Base):
     kind: Mapped[str] = mapped_column(String(4))
     lot_quantity: Mapped[int] = mapped_column()
     lot_size: Mapped[int] = mapped_column()
-    price_per_instrument: Mapped[Decimal] = mapped_column(Numeric(38, 20))
-    gross_amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
+    price_per_instrument: Mapped[Decimal] = mapped_column(ExactDecimal())
+    gross_amount: Mapped[Decimal | None] = mapped_column(ExactDecimal())
     commission: Mapped[Decimal] = mapped_column(
-        Numeric(20, 2),
+        ExactDecimal(),
         server_default='0',
     )
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime())
     comment: Mapped[str | None] = mapped_column(Text)
     bond_details = relationship(
         'BondTradeDetails',

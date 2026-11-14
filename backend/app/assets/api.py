@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from t_tech.invest.exceptions import RequestError
 
 from ..bonds.models import Bond
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
 from .models import Asset
 from .schemas import AssetCreate, AssetRead, InstrumentSearchRead
 from .tinvest import (
@@ -67,6 +67,12 @@ def get_or_create_asset(
             status_code=502,
             detail='Не удалось получить данные от T-Invest',
         ) from error
+
+    begin_write(session)
+    existing = session.scalar(select(Asset).where(Asset.instrument_uid == uid))
+    if existing:
+        response.status_code = 200
+        return existing
 
     asset = Asset(
         instrument_uid=details.uid,

@@ -9,16 +9,9 @@ from app.main import app
 from fastapi import HTTPException
 from grpc import StatusCode
 from sqlalchemy import create_engine, event
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.sql.functions import next_value
 from t_tech.invest.exceptions import RequestError
-
-
-@compiles(next_value, 'sqlite')
-def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
-    return '1'
 
 
 @pytest.fixture

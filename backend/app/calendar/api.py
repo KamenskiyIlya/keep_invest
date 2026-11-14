@@ -14,10 +14,11 @@ from ..assets.models import Asset
 from ..bonds.api import validate_bond_payment
 from ..bonds.models import BondPayment
 from ..bonds.schemas import BondPaymentCreate, BondPaymentRead
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
 from ..dividends.api import validate_dividend
 from ..dividends.models import DividendPayment
 from ..dividends.schemas import DividendPaymentCreate, DividendPaymentRead
+from ..operations.ordering import allocate_order_key
 from ..operations.service import (
     calculate_portfolio_state,
     load_portfolio_operations,
@@ -60,35 +61,45 @@ def create_corporate_action(
     body: CorporateActionCreate,
     session: session_depends,
 ) -> CorporateAction:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
     asset = session.get(Asset, body.asset_id)
     if asset is None or asset.kind != 'stock':
         raise HTTPException(status_code=422, detail='Акция не найдена')
-    if session.scalar(
-        select(Trade.id).where(
-            Trade.portfolio_id == portfolio_id,
-            Trade.asset_id == asset.id,
-            Trade.lot_size != asset.lot,
-        ).limit(1)
-    ) is not None:
+    if (
+        session.scalar(
+            select(Trade.id)
+            .where(
+                Trade.portfolio_id == portfolio_id,
+                Trade.asset_id == asset.id,
+                Trade.lot_size != asset.lot,
+            )
+            .limit(1)
+        )
+        is not None
+    ):
         raise HTTPException(
             status_code=422,
             detail='Исторический размер лота отличается от текущего',
         )
     if body.occurred_at > datetime.now(UTC):
-        raise HTTPException(status_code=422, detail='Дата события ещё не наступила')
-    if (body.kind == 'split' and body.after_quantity <= body.before_quantity) or (
-        body.kind == 'consolidation' and body.after_quantity >= body.before_quantity
+        raise HTTPException(
+            status_code=422, detail='Дата события ещё не наступила'
+        )
+    if (
+        body.kind == 'split' and body.after_quantity <= body.before_quantity
+    ) or (
+        body.kind == 'consolidation'
+        and body.after_quantity >= body.before_quantity
     ):
         raise HTTPException(
             status_code=422, detail='Коэффициент не соответствует виду события'
         )
 
     action = CorporateAction(
+        order_key=allocate_order_key(session),
         portfolio_id=portfolio_id,
         asset_id=asset.id,
         kind=body.kind,
@@ -106,10 +117,9 @@ def create_corporate_action(
         constraint = getattr(
             getattr(error.orig, 'diag', None), 'constraint_name', None
         )
-        sqlite_duplicate = (
-            'UNIQUE constraint failed' in str(error.orig)
-            and 'corporate_actions.portfolio_id' in str(error.orig)
-        )
+        sqlite_duplicate = 'UNIQUE constraint failed' in str(
+            error.orig
+        ) and 'corporate_actions.portfolio_id' in str(error.orig)
         if constraint == 'uq_corporate_actions_event' or sqlite_duplicate:
             raise HTTPException(
                 status_code=409, detail='Событие уже добавлено'
@@ -122,13 +132,14 @@ def create_corporate_action(
     return action
 
 
-@router.delete('/portfolios/{portfolio_id}/corporate-actions/{action_id}', status_code=204)
+@router.delete(
+    '/portfolios/{portfolio_id}/corporate-actions/{action_id}', status_code=204
+)
 def delete_corporate_action(
     portfolio_id: int, action_id: int, session: session_depends
 ) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
     action = session.scalar(
@@ -355,9 +366,8 @@ def confirm_calendar_event(
     body: CalendarConfirmationCreate,
     session: session_depends,
 ) -> BondPayment | DividendPayment:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -434,6 +444,7 @@ def confirm_calendar_event(
         )
         validate_dividend(session, portfolio_id, dividend_body)
         payment: BondPayment | DividendPayment = DividendPayment(
+            order_key=allocate_order_key(session),
             portfolio_id=portfolio_id,
             asset_id=event.asset_id,
             calendar_event_id=event.id,
@@ -461,6 +472,7 @@ def confirm_calendar_event(
         )
         validate_bond_payment(session, portfolio_id, bond_body)
         payment = BondPayment(
+            order_key=allocate_order_key(session),
             portfolio_id=portfolio_id,
             asset_id=event.asset_id,
             calendar_event_id=event.id,
@@ -480,14 +492,17 @@ def confirm_calendar_event(
         constraint = getattr(
             getattr(error.orig, 'diag', None), 'constraint_name', None
         )
-        sqlite_duplicate = (
-            'UNIQUE constraint failed' in str(error.orig)
-            and 'calendar_event_id' in str(error.orig)
-        )
-        if constraint in (
-            'uq_bond_payments_portfolio_calendar_event',
-            'uq_dividend_payments_portfolio_calendar_event',
-        ) or sqlite_duplicate:
+        sqlite_duplicate = 'UNIQUE constraint failed' in str(
+            error.orig
+        ) and 'calendar_event_id' in str(error.orig)
+        if (
+            constraint
+            in (
+                'uq_bond_payments_portfolio_calendar_event',
+                'uq_dividend_payments_portfolio_calendar_event',
+            )
+            or sqlite_duplicate
+        ):
             raise HTTPException(
                 status_code=409, detail='Событие уже подтверждено'
             ) from error
@@ -509,9 +524,8 @@ def delete_calendar_confirmation(
     event_id: int,
     session: session_depends,
 ) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
     if session.get(CalendarEvent, event_id) is None:

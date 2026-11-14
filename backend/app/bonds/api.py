@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..assets.models import Asset
-from ..db import get_db_session
+from ..db import begin_write, get_db_session
+from ..operations.ordering import allocate_order_key
 from ..operations.service import (
     calculate_portfolio_state,
     load_portfolio_operations,
@@ -114,15 +115,15 @@ def bond_trade_values(
 def create_bond_trade(
     portfolio_id: int, body: BondTradeCreate, session: session_depends
 ) -> Trade:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     asset, gross_amount, accrued_interest, nominal = bond_trade_values(session, body)
 
     trade = Trade(
+        order_key=allocate_order_key(session),
         portfolio_id=portfolio_id,
         asset_id=asset.id,
         kind=body.kind,
@@ -154,9 +155,8 @@ def update_bond_trade(
     body: BondTradeCreate,
     session: session_depends,
 ) -> Trade:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -212,15 +212,15 @@ def get_bond_payments(
 def create_bond_payment(
     portfolio_id: int, body: BondPaymentCreate, session: session_depends
 ) -> BondPayment:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
     asset = validate_bond_payment(session, portfolio_id, body)
 
     payment = BondPayment(
+        order_key=allocate_order_key(session),
         portfolio_id=portfolio_id,
         asset_id=asset.id,
         kind=body.kind,
@@ -245,9 +245,8 @@ def update_bond_payment(
     body: BondPaymentCreate,
     session: session_depends,
 ) -> BondPayment:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if not portfolio:
         raise HTTPException(status_code=404, detail='Портфель не найден')
 
@@ -283,9 +282,8 @@ def update_bond_payment(
 def delete_bond_payment(
     portfolio_id: int, payment_id: int, session: session_depends
 ) -> None:
-    portfolio = session.scalar(
-        select(Portfolio).where(Portfolio.id == portfolio_id).with_for_update()
-    )
+    begin_write(session)
+    portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(status_code=404, detail='Портфель не найден')
     payment = session.scalar(
