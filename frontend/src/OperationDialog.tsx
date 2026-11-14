@@ -32,7 +32,7 @@ import {
   parseDateInput,
   parseOperationDateTime,
 } from './dateTime'
-import { formatLotQuantity, formatMoney, toKopecks } from './money'
+import { formatLotQuantity, formatMoney, toKopecks, toMoneyInput } from './money'
 
 type OperationKind = 'buy' | 'sell' | 'deposit' | 'withdrawal' | 'coupon' | 'redemption' | 'dividend' | 'split' | 'consolidation'
 type InstrumentOption = {
@@ -101,11 +101,6 @@ function bondBreakdown(
   return { clean, accrued }
 }
 
-function moneyInput(value: bigint | null): string {
-  if (value === null) return ''
-  return `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`
-}
-
 function instrumentFromAsset(asset: Asset | undefined): InstrumentOption | null {
   if (!asset) return null
   return {
@@ -166,10 +161,13 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   const [cleanPricePercent, setCleanPricePercent] = useState(editingTrade?.bond_details?.clean_price_percent ?? '')
   const [totalAmount, setTotalAmount] = useState(
     tradeGross !== null && tradeCommission !== null && editingTrade?.bond_details
-      ? moneyInput(editingTrade.kind === 'buy' ? tradeGross + tradeCommission : tradeGross - tradeCommission)
+      ? toMoneyInput(editingTrade.kind === 'buy' ? tradeGross + tradeCommission : tradeGross - tradeCommission)
       : '',
   )
-  const [amount, setAmount] = useState(editingPayment?.amount ?? editingDividend?.amount ?? editingCashOperation?.amount ?? '')
+  const [amount, setAmount] = useState(() => editingDividend
+    ? toMoneyInput((toKopecks(editingDividend.amount) ?? 0n) + (toKopecks(editingDividend.tax_withheld) ?? 0n))
+    : editingPayment?.amount ?? editingCashOperation?.amount ?? '')
+  const [taxWithheld, setTaxWithheld] = useState(editingDividend?.tax_withheld ?? '0')
   const [commission, setCommission] = useState(editingTrade?.commission ?? editingCashOperation?.commission ?? '0')
   const [operationDate, setOperationDate] = useState(() => formatDateInput(initialDateTime))
   const [operationTime, setOperationTime] = useState(() => formatTimeInput(initialDateTime))
@@ -302,6 +300,10 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
   const dividendAssets = assets.filter((asset) => asset.kind === 'stock' && dividendAssetIds.includes(asset.id))
   const isTrade = kind === 'buy' || kind === 'sell'
   const isCorporateAction = kind === 'split' || kind === 'consolidation'
+  const dividendGross = kind === 'dividend' ? toKopecks(normalizedDecimal(amount)) : null
+  const dividendTax = kind === 'dividend' ? toKopecks(normalizedDecimal(taxWithheld)) : null
+  const dividendNet = dividendGross !== null && dividendTax !== null
+    ? dividendGross - dividendTax : null
   const selectedAsset = kind === 'buy'
     ? selectedBondAsset
     : assets.find((asset) => asset.id === Number(sellAssetId)) ?? null
@@ -403,6 +405,10 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
     }
     if (!isTrade && !isCorporateAction && !isValidAmount(amount, 2)) {
       setError('Укажите корректную сумму в рублях.')
+      return
+    }
+    if (kind === 'dividend' && (!isValidAmount(taxWithheld, 2, true) || dividendNet === null || dividendNet <= 0n)) {
+      setError('Укажите корректный налог: он должен быть меньше начисленных дивидендов.')
       return
     }
     if (kind === 'buy' && !selectedInstrument) {
@@ -519,7 +525,8 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
       } else if (kind === 'dividend') {
         const dividendInput = {
           asset_id: Number(paymentAssetId),
-          amount: normalizedDecimal(amount),
+          amount: toMoneyInput(dividendNet),
+          tax_withheld: normalizedDecimal(taxWithheld),
           occurred_at: common.occurred_at,
           comment: common.comment,
         }
@@ -729,8 +736,16 @@ export default function OperationDialog({ portfolioId, assets, positions, editin
           </div>
         ) : !isCorporateAction && (
           <div className="operation-field">
-            <label htmlFor="operation-amount">{kind === 'coupon' || kind === 'redemption' || kind === 'dividend' ? 'Зачислено на счёт, ₽' : 'Сумма, ₽'}</label>
+            <label htmlFor="operation-amount">{kind === 'dividend' ? 'Начислено дивидендов, ₽' : kind === 'coupon' || kind === 'redemption' ? 'Зачислено на счёт, ₽' : 'Сумма, ₽'}</label>
             <input id="operation-amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={saving} />
+          </div>
+        )}
+
+        {kind === 'dividend' && (
+          <div className="operation-field">
+            <label htmlFor="operation-dividend-tax">Удержанный налог, ₽</label>
+            <input id="operation-dividend-tax" inputMode="decimal" value={taxWithheld} onChange={(event) => setTaxWithheld(event.target.value)} required disabled={saving} />
+            {dividendNet !== null && dividendNet > 0n && <small>Зачислено на счёт: {formatMoney(dividendNet)}</small>}
           </div>
         )}
 

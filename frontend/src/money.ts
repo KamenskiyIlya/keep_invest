@@ -24,6 +24,11 @@ export function toKopecks(value: string | null): bigint | null {
   return sign * (BigInt(parts[2]) * 100n + BigInt((parts[3] ?? '').padEnd(2, '0')))
 }
 
+export function toMoneyInput(value: bigint | null): string {
+  if (value === null) return ''
+  return `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`
+}
+
 export function sumMoney(values: (string | null)[]): bigint | null {
   let total = 0n
   for (const value of values) {

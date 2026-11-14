@@ -83,6 +83,7 @@ def create_dividend(
         portfolio_id=portfolio_id,
         asset_id=body.asset_id,
         amount=body.amount,
+        tax_withheld=body.tax_withheld,
         occurred_at=body.occurred_at,
         comment=body.comment,
     )
@@ -121,6 +122,7 @@ def update_dividend(
         payment.calendar_event_id = None
     payment.asset_id = body.asset_id
     payment.amount = body.amount
+    payment.tax_withheld = body.tax_withheld
     payment.occurred_at = body.occurred_at
     payment.comment = body.comment
     session.flush()

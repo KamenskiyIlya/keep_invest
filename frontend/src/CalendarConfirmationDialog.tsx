@@ -12,7 +12,7 @@ import {
   parseDateInput,
   parseOperationDateTime,
 } from './dateTime'
-import { formatInstrumentQuantity, formatMoney, toKopecks } from './money'
+import { formatInstrumentQuantity, formatMoney, toKopecks, toMoneyInput } from './money'
 
 type Props = {
   portfolioId: number
@@ -27,6 +27,7 @@ export default function CalendarConfirmationDialog({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const dateInputRef = useRef<HTMLInputElement>(null)
   const [amount, setAmount] = useState(event.expected_total_amount ?? '')
+  const [taxWithheld, setTaxWithheld] = useState('0')
   const [quantity, setQuantity] = useState(
     event.kind === 'redemption' ? String(event.instrument_quantity) : '',
   )
@@ -37,6 +38,10 @@ export default function CalendarConfirmationDialog({
   const [comment, setComment] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const grossAmount = event.kind === 'dividend' ? toKopecks(amount.trim().replace(',', '.')) : null
+  const taxAmount = event.kind === 'dividend' ? toKopecks(taxWithheld.trim().replace(',', '.')) : null
+  const netAmount = grossAmount !== null && taxAmount !== null
+    ? grossAmount - taxAmount : null
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -50,7 +55,14 @@ export default function CalendarConfirmationDialog({
     const normalizedAmount = amount.trim().replace(',', '.')
     if (!/^\d+(?:\.\d{1,2})?$/.test(normalizedAmount) ||
       (toKopecks(normalizedAmount) ?? 0n) <= 0n) {
-      setError('Укажите полученную сумму в рублях и копейках.')
+      setError(event.kind === 'dividend'
+        ? 'Укажите начисленную сумму в рублях и копейках.'
+        : 'Укажите полученную сумму в рублях и копейках.')
+      return
+    }
+    const normalizedTax = taxWithheld.trim().replace(',', '.')
+    if (event.kind === 'dividend' && (!/^\d+(?:\.\d{1,2})?$/.test(normalizedTax) || netAmount === null || netAmount <= 0n)) {
+      setError('Укажите корректный налог: он должен быть меньше начисленных дивидендов.')
       return
     }
     const occurredAt = parseOperationDateTime(operationDate, operationTime)
@@ -68,7 +80,8 @@ export default function CalendarConfirmationDialog({
     setSaving(true)
     try {
       await confirmCalendarEvent(portfolioId, event.id, {
-        amount: normalizedAmount,
+        amount: event.kind === 'dividend' ? toMoneyInput(netAmount) : normalizedAmount,
+        tax_withheld: event.kind === 'dividend' ? normalizedTax : '0',
         occurred_at: occurredAt.toISOString(),
         quantity: event.kind === 'redemption' ? instrumentQuantity : null,
         comment: comment.trim() || null,
@@ -103,7 +116,7 @@ export default function CalendarConfirmationDialog({
           <span>Если выплата уже внесена вручную, удалите её перед подтверждением.</span>
         </p>
         <div className="operation-field">
-          <label htmlFor="calendar-confirm-amount">Фактически зачислено, ₽</label>
+          <label htmlFor="calendar-confirm-amount">{event.kind === 'dividend' ? 'Начислено дивидендов, ₽' : 'Фактически зачислено, ₽'}</label>
           <input
             id="calendar-confirm-amount"
             value={amount}
@@ -114,6 +127,13 @@ export default function CalendarConfirmationDialog({
             disabled={saving}
           />
         </div>
+        {event.kind === 'dividend' && (
+          <div className="operation-field">
+            <label htmlFor="calendar-confirm-tax">Удержанный налог, ₽</label>
+            <input id="calendar-confirm-tax" value={taxWithheld} onChange={(inputEvent) => setTaxWithheld(inputEvent.target.value)} inputMode="decimal" required disabled={saving} />
+            {netAmount !== null && netAmount > 0n && <small>Зачислено на счёт: {formatMoney(netAmount)}</small>}
+          </div>
+        )}
         {event.kind === 'redemption' && (
           <div className="operation-field">
             <label htmlFor="calendar-confirm-quantity">Погашено облигаций</label>

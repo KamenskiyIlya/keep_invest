@@ -300,6 +300,9 @@ def get_portfolio_calendar(
                 received_amount=payment.amount
                 if payment is not None
                 else None,
+                tax_withheld=payment.tax_withheld
+                if isinstance(payment, DividendPayment)
+                else None,
             )
         )
 
@@ -425,6 +428,7 @@ def confirm_calendar_event(
         dividend_body = DividendPaymentCreate(
             asset_id=event.asset_id,
             amount=body.amount,
+            tax_withheld=body.tax_withheld,
             occurred_at=body.occurred_at,
             comment=body.comment,
         )
@@ -434,10 +438,16 @@ def confirm_calendar_event(
             asset_id=event.asset_id,
             calendar_event_id=event.id,
             amount=body.amount,
+            tax_withheld=body.tax_withheld,
             occurred_at=body.occurred_at,
             comment=body.comment,
         )
     else:
+        if body.tax_withheld:
+            raise HTTPException(
+                status_code=422,
+                detail='Удержанный налог указывается только для дивиденда',
+            )
         bond_kind: Literal['coupon', 'redemption'] = (
             'coupon' if event.kind == 'coupon' else 'redemption'
         )

@@ -66,6 +66,8 @@ export type DividendPayment = {
   asset_id: number
   kind: 'dividend'
   amount: string
+  tax_withheld: string
+  gross_amount: string
   occurred_at: string
   comment: string | null
 }
@@ -122,6 +124,7 @@ type BondPaymentInput = {
 type DividendPaymentInput = {
   asset_id: number
   amount: string
+  tax_withheld: string
   occurred_at: string
   comment: string | null
 }

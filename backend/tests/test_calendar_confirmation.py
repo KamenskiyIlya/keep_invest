@@ -122,9 +122,10 @@ def create_event(
     return saved
 
 
-def confirmation(amount: str, quantity: int | None = None):
+def confirmation(amount: str, quantity: int | None = None, tax: str = '0'):
     return CalendarConfirmationCreate(
         amount=Decimal(amount),
+        tax_withheld=Decimal(tax),
         occurred_at=START + timedelta(days=5),
         quantity=quantity,
     )
@@ -135,12 +136,14 @@ def test_confirm_dividend_uses_actual_amount_and_rejects_duplicate(
 ):
     event_row = create_event(session, 'dividend', 'stock-uid')
     payment = confirm_calendar_event(
-        1, event_row.id, confirmation('87.50'), session
+        1, event_row.id, confirmation('87.50', tax='12.50'), session
     )
 
     assert isinstance(payment, models.DividendPayment)
     assert payment.calendar_event_id == event_row.id
     assert payment.amount == Decimal('87.50')
+    assert payment.tax_withheld == Decimal('12.50')
+    assert payment.gross_amount == Decimal('100.00')
     assert calculate_portfolio_state(
         load_portfolio_operations(session, 1)
     ).cash == Decimal('8887.50')
@@ -150,6 +153,7 @@ def test_confirm_dividend_uses_actual_amount_and_rejects_duplicate(
     )
     assert calendar.events[0].status == 'received'
     assert calendar.events[0].received_amount == Decimal('87.50')
+    assert calendar.events[0].tax_withheld == Decimal('12.50')
 
     with pytest.raises(HTTPException) as duplicate:
         confirm_calendar_event(1, event_row.id, confirmation('87.50'), session)

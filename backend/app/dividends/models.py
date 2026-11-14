@@ -23,6 +23,9 @@ class DividendPayment(Base):
         CheckConstraint(
             'amount > 0', name='ck_dividend_payments_amount_positive'
         ),
+        CheckConstraint(
+            'tax_withheld >= 0', name='ck_dividend_payments_tax_withheld_nonnegative'
+        ),
         UniqueConstraint('order_key', name='uq_dividend_payments_order_key'),
         UniqueConstraint(
             'portfolio_id',
@@ -45,9 +48,16 @@ class DividendPayment(Base):
         ForeignKey('calendar_events.id', ondelete='SET NULL'), index=True
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    tax_withheld: Mapped[Decimal] = mapped_column(
+        Numeric(20, 2), server_default='0'
+    )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     comment: Mapped[str | None] = mapped_column(Text)
 
     @property
     def kind(self) -> Literal['dividend']:
         return 'dividend'
+
+    @property
+    def gross_amount(self) -> Decimal:
+        return self.amount + self.tax_withheld

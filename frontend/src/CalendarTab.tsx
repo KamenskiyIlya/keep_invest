@@ -236,6 +236,9 @@ export default function CalendarTab({
                       <strong>{formatMoney(toKopecks(event.status === 'received' ? event.received_amount : event.expected_total_amount))}</strong>
                     )}
                     <small>{event.status === 'applied' ? 'Применено' : event.status === 'received' ? 'Получено' : 'Ожидается'}</small>
+                    {event.kind === 'dividend' && toKopecks(event.tax_withheld) !== null && toKopecks(event.tax_withheld) !== 0n && (
+                      <small>Налог: {formatMoney(toKopecks(event.tax_withheld))}</small>
+                    )}
                   </div>
                   <div className="calendar-event-actions">
                     {event.status === 'applied' ? (

@@ -124,8 +124,11 @@ export default function CashOperationsList({ portfolioId, assets, refreshVersion
                 {asset && <small>{asset.ticker} · {asset.name}</small>}
               </div>
               <div className="trade-metric">
-                <span>Сумма</span>
+                <span>{operation.kind === 'dividend' ? 'Зачислено' : 'Сумма'}</span>
                 <strong>{formatMoney(amount)}</strong>
+                {operation.kind === 'dividend' && toKopecks(operation.tax_withheld) !== 0n && (
+                  <small>Начислено: {formatMoney(toKopecks(operation.gross_amount))} · Налог: {formatMoney(toKopecks(operation.tax_withheld))}</small>
+                )}
               </div>
               {!isAssetPayment && <div className="trade-metric">
                 <span>Комиссия</span>

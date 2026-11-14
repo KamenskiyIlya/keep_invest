@@ -36,10 +36,11 @@ def compile_test_sequence(*_args: object, **_kwargs: object) -> str:
     return '4'
 
 
-def make_dividend(amount: str, occurred_at: datetime = START + timedelta(days=3)) -> DividendPaymentCreate:
+def make_dividend(amount: str, occurred_at: datetime = START + timedelta(days=3), tax: str = '0') -> DividendPaymentCreate:
     return DividendPaymentCreate(
         asset_id=7,
         amount=Decimal(amount),
+        tax_withheld=Decimal(tax),
         occurred_at=occurred_at,
     )
 
@@ -66,9 +67,13 @@ def test_dividend_after_sale_changes_cash_and_closed_result() -> None:
         session.commit()
         session.expire_all()
 
-        dividend = create_dividend(1, make_dividend('10.00'), session)
+        dividend = create_dividend(1, make_dividend('10.00', tax='2.00'), session)
         dividend.occurred_at = START + timedelta(days=3)
-        assert DividendPaymentRead.model_validate(dividend).kind == 'dividend'
+        dividend_read = DividendPaymentRead.model_validate(dividend)
+        assert dividend_read.kind == 'dividend'
+        assert dividend_read.amount == Decimal('10.00')
+        assert dividend_read.tax_withheld == Decimal('2.00')
+        assert dividend_read.gross_amount == Decimal('12.00')
         session.expire(dividend, ['occurred_at'])
         assert [payment.id for payment in get_dividends(1, session)] == [dividend.id]
         operations = load_portfolio_operations(session, 1)
@@ -83,8 +88,10 @@ def test_dividend_after_sale_changes_cash_and_closed_result() -> None:
         assert valuation.closed_positions[0].total_result == Decimal('27.00')
         assert valuation.closed_positions[0].paid_dividends == Decimal('10.00')
 
-        corrected = update_dividend(1, dividend.id, make_dividend('15.00'), session)
+        corrected = update_dividend(1, dividend.id, make_dividend('15.00', tax='3.00'), session)
         assert corrected.order_key == dividend.order_key
+        assert corrected.tax_withheld == Decimal('3.00')
+        assert corrected.gross_amount == Decimal('18.00')
         assert calculate_portfolio_state(load_portfolio_operations(session, 1)).cash == Decimal('1032.00')
 
         delete_dividend(1, dividend.id, session)

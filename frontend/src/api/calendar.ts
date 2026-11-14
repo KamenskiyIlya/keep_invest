@@ -14,6 +14,7 @@ export type CalendarEvent = {
   status: 'pending' | 'received' | 'applied'
   payment_id: number | null
   received_amount: string | null
+  tax_withheld: string | null
   before_quantity: number | null
   after_quantity: number | null
 }
@@ -25,6 +26,7 @@ export type PortfolioCalendar = {
 
 export type CalendarConfirmationInput = {
   amount: string
+  tax_withheld: string
   occurred_at: string
   quantity: number | null
   comment: string | null

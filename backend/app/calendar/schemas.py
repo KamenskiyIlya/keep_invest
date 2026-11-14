@@ -21,6 +21,7 @@ class CalendarEventRead(BaseModel):
     status: Literal['pending', 'received', 'applied']
     payment_id: int | None
     received_amount: Decimal | None
+    tax_withheld: Decimal | None = None
     before_quantity: int | None = None
     after_quantity: int | None = None
 
@@ -32,6 +33,9 @@ class CalendarRead(BaseModel):
 
 class CalendarConfirmationCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=20, decimal_places=2)
+    tax_withheld: Decimal = Field(
+        default=Decimal(0), ge=0, max_digits=20, decimal_places=2
+    )
     occurred_at: AwareDatetime
     quantity: int | None = Field(default=None, gt=0)
     comment: str | None = None
