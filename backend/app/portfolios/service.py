@@ -76,6 +76,7 @@ class PositionValuation:
     paid_dividends: Decimal = Decimal(0)
     quote_percent: Decimal | None = None
     accrued_interest_per_instrument: Decimal | None = None
+    price_missing: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class PortfolioValuation:
     total_value: Decimal | None
     invested_amount: Decimal
     prices_unavailable: bool
+    has_missing_prices: bool = False
     closed_positions: list[ClosedPositionValuation] = field(
         default_factory=list
     )
@@ -140,13 +142,14 @@ def calculate_portfolio_valuation(
             )
         ):
             has_missing_price = True
+            total_value += position_cost
             positions.append(
                 PositionValuation(
                     asset_id=asset_id,
                     lot_quantity=lot_quantity,
                     price_per_instrument=None,
                     quoted_at=None,
-                    market_value=None,
+                    market_value=position_cost,
                     average_entry_price=average_entry_price,
                     unrealized_result=None,
                     unrealized_result_percent=None,
@@ -164,6 +167,7 @@ def calculate_portfolio_valuation(
                         if asset.kind == 'bond' and current_price is not None
                         else None
                     ),
+                    price_missing=True,
                 )
             )
             continue
@@ -234,9 +238,10 @@ def calculate_portfolio_valuation(
     return PortfolioValuation(
         cash=state.cash,
         positions=positions,
-        total_value=None if has_missing_price else total_value,
+        total_value=total_value,
         invested_amount=invested_amount,
         prices_unavailable=prices_unavailable,
+        has_missing_prices=has_missing_price,
         closed_positions=[
             ClosedPositionValuation(
                 asset_id=asset_id,

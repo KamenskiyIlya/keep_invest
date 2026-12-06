@@ -426,6 +426,9 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                   <div className="metric-card">
                     <span>Стоимость</span>
                     <strong>{formatMoney(value)}</strong>
+                    {overview && overview.totalValue !== null && overview.priceStatus !== 'available' && (
+                      <small>По некоторым бумагам не получены актуальные данные. Их стоимость учтена по цене покупки.</small>
+                    )}
                   </div>
                   <div className="metric-card">
                     <span>Деньги</span>
@@ -445,11 +448,8 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                     </strong>
                   </div>
                 </div>
-                {overview?.priceStatus === 'missing' && (
-                  <p className="portfolio-detail-note">Не все котировки доступны, поэтому стоимость и результат пока не рассчитаны.</p>
-                )}
-                {overview?.priceStatus === 'unavailable' && (
-                  <p className="portfolio-detail-note">Котировки недоступны. Денежный остаток и позиции показаны без оценки бумаг.</p>
+                {overview?.priceStatus === 'unavailable' && overview.totalValue === null && (
+                  <p className="portfolio-detail-note">Не удалось получить оценку портфеля.</p>
                 )}
                 {overviewState.status === 'error' && (
                   <p className="portfolio-detail-note">Не удалось загрузить данные портфеля.</p>
@@ -501,6 +501,7 @@ export default function PortfoliosPage({ selectedId, onSelect }: Props) {
                         <span className="asset-list-metric">
                           <span>Стоимость позиции</span>
                           <strong>{formatMoney(toKopecks(position.marketValue))}</strong>
+                          {position.priceMissing && <small>По цене покупки</small>}
                         </span>
                         <span className="asset-list-metric">
                           <span>Количество бумаг</span>

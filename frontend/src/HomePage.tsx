@@ -19,7 +19,7 @@ type DashboardState =
   | { status: 'ready'; portfolios: PortfolioOverview[] }
 
 function priceStatusLabel(status: PortfolioOverview['priceStatus']): string | null {
-  if (status === 'missing') return 'Не все котировки доступны'
+  if (status === 'missing') return 'По некоторым бумагам не получены актуальные данные'
   if (status === 'unavailable') return 'Котировки недоступны'
   return null
 }
@@ -74,6 +74,7 @@ export default function HomePage({ onSelectPortfolio }: Props) {
     dashboard.status === 'ready'
       ? sumMoney(portfolios.map((item) => item.totalValue))
       : null
+  const hasMissingPrices = portfolios.some((item) => item.totalValue !== null && item.priceStatus !== 'available')
   const totalCash =
     dashboard.status === 'ready'
       ? sumMoney(portfolios.map((item) => item.cash))
@@ -100,6 +101,7 @@ export default function HomePage({ onSelectPortfolio }: Props) {
         <div className="summary-card summary-card-main">
           <span>Общая стоимость</span>
           <strong>{formatMoney(totalValue)}</strong>
+          {hasMissingPrices && <small>По некоторым бумагам не получены актуальные данные. Их стоимость учтена по цене покупки.</small>}
         </div>
         <div className="summary-card">
           <span>Денежный остаток</span>

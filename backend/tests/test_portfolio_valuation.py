@@ -44,7 +44,7 @@ def test_valuation_accounts_for_instruments_in_lot():
     assert valuation.invested_amount == Decimal(300)
 
 
-def test_valuation_is_unknown_when_price_is_missing():
+def test_valuation_uses_position_cost_when_price_is_missing():
     asset = Asset(
         id=7,
         ticker='TEST',
@@ -68,14 +68,16 @@ def test_valuation_is_unknown_when_price_is_missing():
         prices_unavailable=True,
     )
 
-    assert valuation.positions[0].market_value is None
+    assert valuation.positions[0].market_value == Decimal(200)
+    assert valuation.positions[0].price_missing is True
     assert valuation.positions[0].average_entry_price == Decimal('10.00000000')
     assert valuation.positions[0].unrealized_result is None
-    assert valuation.total_value is None
+    assert valuation.total_value == Decimal(300)
     assert valuation.prices_unavailable is True
+    assert valuation.has_missing_prices is True
 
 
-def test_bond_with_zero_quote_has_unknown_market_value():
+def test_bond_with_zero_quote_uses_position_cost():
     asset = Asset(
         id=7,
         ticker='BOND',
@@ -102,9 +104,46 @@ def test_bond_with_zero_quote_has_unknown_market_value():
         state, [asset], {'bond-uid': price}, invested_amount=Decimal(2100)
     )
 
-    assert valuation.positions[0].market_value is None
+    assert valuation.positions[0].market_value == Decimal(2000)
+    assert valuation.positions[0].price_missing is True
     assert valuation.positions[0].accrued_interest_per_instrument == Decimal('33.59')
-    assert valuation.total_value is None
+    assert valuation.total_value == Decimal(2100)
+
+
+def test_only_missing_quote_uses_position_cost():
+    assets = [
+        Asset(
+            id=1, ticker='ONE', name='Первая', kind='stock',
+            instrument_uid='one', currency='rub', lot=1,
+        ),
+        Asset(
+            id=2, ticker='TWO', name='Вторая', kind='stock',
+            instrument_uid='two', currency='rub', lot=1,
+        ),
+    ]
+    state = PortfolioState(
+        cash=Decimal('50'),
+        positions={1: 2, 2: 3},
+        position_costs={1: Decimal('200'), 2: Decimal('300')},
+    )
+    prices = {
+        'one': CurrentPrice(
+            'one', Decimal('120'), datetime(2026, 1, 1, tzinfo=UTC)
+        )
+    }
+
+    valuation = calculate_portfolio_valuation(
+        state, assets, prices, invested_amount=Decimal('550')
+    )
+
+    assert valuation.total_value == Decimal('590.00')
+    assert valuation.has_missing_prices is True
+    assert valuation.positions[0].market_value == Decimal('240.00')
+    assert valuation.positions[0].price_missing is False
+    assert valuation.positions[1].market_value == Decimal('300')
+    assert valuation.positions[1].price_missing is True
+    assert valuation.positions[1].price_per_instrument is None
+    assert valuation.positions[1].unrealized_result is None
 
 
 def test_average_entry_price_after_partial_sale_includes_buy_commissions():

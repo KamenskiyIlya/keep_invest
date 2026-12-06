@@ -125,7 +125,8 @@ def test_bond_purchase_infers_accrued_interest_and_uses_actual_payment() -> (
             },
             invested_amount=Decimal(1000),
         )
-        assert missing_quote.total_value is None
+        assert missing_quote.total_value == Decimal('1000.00')
+        assert missing_quote.has_missing_prices is True
         assert missing_quote.positions[
             0
         ].accrued_interest_per_instrument == Decimal('80.00')

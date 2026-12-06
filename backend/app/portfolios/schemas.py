@@ -44,6 +44,7 @@ class PositionValuationRead(BaseModel):
     paid_dividends: Decimal
     quote_percent: Decimal | None = None
     accrued_interest_per_instrument: Decimal | None = None
+    price_missing: bool
 
 
 class ClosedPositionValuationRead(BaseModel):
@@ -66,3 +67,4 @@ class PortfolioValuationRead(BaseModel):
     total_value: Decimal | None
     invested_amount: Decimal
     prices_unavailable: bool
+    has_missing_prices: bool

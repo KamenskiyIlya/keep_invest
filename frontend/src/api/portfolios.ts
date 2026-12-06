@@ -23,6 +23,7 @@ export type PositionOverview = {
   paidDividends: string
   quotePercent: string | null
   accruedInterestPerInstrument: string | null
+  priceMissing: boolean
 }
 
 export type ClosedPositionOverview = {
@@ -56,6 +57,7 @@ type PortfolioValuation = {
     paid_dividends: string
     quote_percent: string | null
     accrued_interest_per_instrument: string | null
+    price_missing: boolean
   })[]
   closed_positions: {
     asset_id: number
@@ -66,6 +68,7 @@ type PortfolioValuation = {
     paid_dividends: string
   }[]
   prices_unavailable: boolean
+  has_missing_prices: boolean
 }
 
 export type PortfolioOverview = {
@@ -125,6 +128,7 @@ export async function loadPortfolioOverview(
         paidDividends: position.paid_dividends,
         quotePercent: position.quote_percent,
         accruedInterestPerInstrument: position.accrued_interest_per_instrument,
+        priceMissing: position.price_missing,
       })),
       closedPositions: valuation.closed_positions.map((position) => ({
         assetId: position.asset_id,
@@ -138,7 +142,7 @@ export async function loadPortfolioOverview(
       investedAmount: valuation.invested_amount,
       priceStatus: valuation.prices_unavailable
         ? 'unavailable'
-        : valuation.total_value === null ? 'missing' : 'available',
+        : valuation.has_missing_prices ? 'missing' : 'available',
     }
   } catch (error) {
     if (signal?.aborted) throw error
@@ -164,6 +168,7 @@ export async function loadPortfolioOverview(
           paidDividends: '0',
           quotePercent: null,
           accruedInterestPerInstrument: null,
+          priceMissing: true,
         })),
         closedPositions: null,
         totalValue: null,
